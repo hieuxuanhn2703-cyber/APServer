@@ -47,8 +47,43 @@ class ProductSerializer(serializers.ModelSerializer):
         model = Product
         fields = ['id', 'name', 'colors']
 
-class CutReportSerializer(serializers.ModelSerializer):
+class ProductColorValidationMixin:
+    """
+    Mixin kiểm tra tính hợp lệ của cặp (ma_hang, mau).
+    - ma_hang bắt buộc phải tồn tại trong bảng Product.
+    - mau bắt buộc phải là màu sắc đã cấu hình thuộc về ma_hang đó trong bảng ProductColor.
+    Bảo toàn 100% logic nghiệp vụ của Django clean() trong ProcessForm, CutForm, etc.
+    """
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        
+        # Lấy ma_hang và mau từ payload attrs, hoặc từ instance nếu partial update (PATCH)
+        ma_hang = attrs.get('ma_hang')
+        if ma_hang is None and self.instance:
+            ma_hang = self.instance.ma_hang
+
+        mau = attrs.get('mau')
+        if mau is None and self.instance:
+            mau = self.instance.mau
+
+        if ma_hang is not None:
+            product = Product.objects.filter(name=ma_hang).first()
+            if not product:
+                raise serializers.ValidationError({'ma_hang': f"Mã hàng '{ma_hang}' không tồn tại."})
+            
+            if mau is not None:
+                if not ProductColor.objects.filter(product=product, name=mau).exists():
+                    raise serializers.ValidationError({'mau': f"Màu '{mau}' không thuộc mã hàng '{ma_hang}'."})
+
+        return attrs
+
+
+class CutReportSerializer(ProductColorValidationMixin, serializers.ModelSerializer):
     nguoi_nhap_name = serializers.CharField(source='nguoi_nhap.name', read_only=True)
+    cat_chinh = serializers.IntegerField(required=False, min_value=0, default=0)
+    cat_lot = serializers.IntegerField(required=False, min_value=0, default=0)
+    cat_mex = serializers.IntegerField(required=False, min_value=0, default=0)
+    cat_bong = serializers.IntegerField(required=False, min_value=0, default=0)
 
     class Meta:
         model = CutReport
@@ -74,8 +109,24 @@ class CutReportSerializer(serializers.ModelSerializer):
             data['tong_don_hang'] = color_map.get((instance.ma_hang, instance.mau), 0)
         return data
 
-class ProcessReportSerializer(serializers.ModelSerializer):
+class ProcessReportSerializer(ProductColorValidationMixin, serializers.ModelSerializer):
     nguoi_nhap_name = serializers.CharField(source='nguoi_nhap.name', read_only=True)
+    xuong = serializers.IntegerField(
+        required=True, min_value=1,
+        error_messages={'min_value': 'Vui lòng nhập số xưởng khác 0.', 'required': 'Vui lòng nhập số xưởng.'}
+    )
+    to = serializers.IntegerField(
+        required=True, min_value=1,
+        error_messages={'min_value': 'Vui lòng nhập số tổ khác 0.', 'required': 'Vui lòng nhập số tổ.'}
+    )
+    so_luong_ld = serializers.IntegerField(required=False, min_value=0, default=0)
+    nhan_btp = serializers.IntegerField(required=False, min_value=0, default=0)
+    vao_chuyen = serializers.IntegerField(required=False, min_value=0, default=0)
+    giua_chuyen = serializers.IntegerField(required=False, min_value=0, default=0)
+    ra_chuyen = serializers.IntegerField(required=False, min_value=0, default=0)
+    thu_hoa = serializers.IntegerField(required=False, min_value=0, default=0)
+    la_thanh_pham = serializers.IntegerField(required=False, min_value=0, default=0)
+    nhap_hoan_thien = serializers.IntegerField(required=False, min_value=0, default=0)
 
     class Meta:
         model = ProcessReport
@@ -105,8 +156,20 @@ class ProcessReportSerializer(serializers.ModelSerializer):
             data['tong_don_hang'] = color_map.get((instance.ma_hang, instance.mau), 0)
         return data
 
-class KcsReportSerializer(serializers.ModelSerializer):
+class KcsReportSerializer(ProductColorValidationMixin, serializers.ModelSerializer):
     nguoi_nhap_name = serializers.CharField(source='nguoi_nhap.name', read_only=True)
+    xuong = serializers.IntegerField(
+        required=True, min_value=1,
+        error_messages={'min_value': 'Vui lòng nhập số xưởng khác 0.', 'required': 'Vui lòng nhập số xưởng.'}
+    )
+    to = serializers.IntegerField(
+        required=True, min_value=1,
+        error_messages={'min_value': 'Vui lòng nhập số tổ khác 0.', 'required': 'Vui lòng nhập số tổ.'}
+    )
+    qua_tay = serializers.IntegerField(required=False, min_value=0, default=0)
+    dat = serializers.IntegerField(required=False, min_value=0, default=0)
+    loi = serializers.IntegerField(required=False, min_value=0, default=0)
+    tong_dat = serializers.IntegerField(required=False, min_value=0, default=0)
 
     class Meta:
         model = KcsReport
@@ -132,8 +195,11 @@ class KcsReportSerializer(serializers.ModelSerializer):
             data['tong_don_hang'] = color_map.get((instance.ma_hang, instance.mau), 0)
         return data
 
-class FinishingReportSerializer(serializers.ModelSerializer):
+class FinishingReportSerializer(ProductColorValidationMixin, serializers.ModelSerializer):
     nguoi_nhap_name = serializers.CharField(source='nguoi_nhap.name', read_only=True)
+    the_bai = serializers.IntegerField(required=False, min_value=0, default=0)
+    gap_hang = serializers.IntegerField(required=False, min_value=0, default=0)
+    treo_dong_thung = serializers.IntegerField(required=False, min_value=0, default=0)
 
     class Meta:
         model = FinishingReport
@@ -168,10 +234,22 @@ class DefectReceiveLogSerializer(serializers.ModelSerializer):
         fields = ['id', 'report', 'ngay_nhan', 'so_luong', 'nguoi_nhap', 'nguoi_nhap_name', 'ghi_chu', 'created_at']
         read_only_fields = ['nguoi_nhap', 'report', 'created_at']
 
-class DefectReturnReportSerializer(serializers.ModelSerializer):
+class DefectReturnReportSerializer(ProductColorValidationMixin, serializers.ModelSerializer):
     nguoi_nhap_name = serializers.CharField(source='nguoi_nhap.name', read_only=True)
     receive_logs = DefectReceiveLogSerializer(many=True, read_only=True)
     so_luong_treo = serializers.ReadOnlyField()
+    xuong = serializers.IntegerField(
+        required=True, min_value=1,
+        error_messages={'min_value': 'Vui lòng nhập số xưởng khác 0.', 'required': 'Vui lòng nhập số xưởng.'}
+    )
+    to = serializers.IntegerField(
+        required=True, min_value=1,
+        error_messages={'min_value': 'Vui lòng nhập số tổ khác 0.', 'required': 'Vui lòng nhập số tổ.'}
+    )
+    so_luong_tra = serializers.IntegerField(
+        required=True, min_value=1,
+        error_messages={'min_value': 'Vui lòng nhập số lượng khác 0.', 'required': 'Vui lòng nhập số lượng trả.'}
+    )
 
     class Meta:
         model = DefectReturnReport
@@ -191,10 +269,15 @@ class SampleReceiveLogSerializer(serializers.ModelSerializer):
         fields = ['id', 'report', 'ngay_nhan', 'so_luong', 'nguoi_nhap', 'nguoi_nhap_name', 'ghi_chu', 'created_at']
         read_only_fields = ['nguoi_nhap', 'report', 'created_at']
 
-class SampleTakeReportSerializer(serializers.ModelSerializer):
+class SampleTakeReportSerializer(ProductColorValidationMixin, serializers.ModelSerializer):
     nguoi_nhap_name = serializers.CharField(source='nguoi_nhap.name', read_only=True)
     receive_logs = SampleReceiveLogSerializer(many=True, read_only=True)
     so_luong_treo = serializers.ReadOnlyField()
+    so_luong_lay = serializers.IntegerField(
+        required=True, min_value=1,
+        error_messages={'min_value': 'Vui lòng nhập số lượng khác 0.', 'required': 'Vui lòng nhập số lượng lấy.'}
+    )
+    nguoi_lay = serializers.CharField(required=True, max_length=255)
 
     class Meta:
         model = SampleTakeReport
@@ -205,3 +288,4 @@ class SampleTakeReportSerializer(serializers.ModelSerializer):
             'receive_logs'
         ]
         read_only_fields = ['nguoi_nhap', 'so_luong_nhan_lai', 'created_at', 'updated_at']
+

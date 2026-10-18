@@ -5,6 +5,7 @@ from Working.api.views import (
     ProductViewSet,
     ProductColorViewSet,
     ProductSizeViewSet,
+    CascadeConfigAPIView,
     CutReportViewSet,
     ProcessReportViewSet,
     KcsReportViewSet,
@@ -32,6 +33,7 @@ router.register(r'exceptions/samples', SampleTakeReportViewSet, basename='except
 
 urlpatterns = [
     path('', include(router.urls)),
+    path('config/cascade/', CascadeConfigAPIView.as_view(), name='config-cascade'),
     path('dashboards/cut/', DashboardCutAPIView.as_view(), name='dashboard-cut'),
     path('dashboards/process/', DashboardProcessAPIView.as_view(), name='dashboard-process'),
     path('dashboards/kcs/', DashboardKcsAPIView.as_view(), name='dashboard-kcs'),

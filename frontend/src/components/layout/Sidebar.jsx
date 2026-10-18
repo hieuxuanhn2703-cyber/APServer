@@ -10,7 +10,8 @@ export function Sidebar({ isOpen, isCollapsed, onCloseSidebar }) {
   // Role visibility checks (UX convenience only; Django DRF permissions remain authoritative)
   const canSeeDashboard = hasAnyRole(['PREMIUM', 'QUAN_LY', 'KE_TOAN']);
   const canSeeAccounting = hasAnyRole(['PREMIUM', 'QUAN_LY', 'KE_TOAN']);
-  const canSeeWorking = hasAnyRole(['PREMIUM', 'QUAN_LY', 'NHA_CAT', 'BASIC', 'KCS', 'HOAN_THIEN']);
+  const canSeeWorking = hasAnyRole(['PREMIUM', 'QUAN_LY', 'BASIC', 'KCS', 'HOAN_THIEN']);
+  const canSeeCut = hasAnyRole(['PREMIUM', 'QUAN_LY', 'NHA_CAT']);
   const canSeeInventory = hasAnyRole(['PREMIUM', 'QUAN_LY', 'KE_TOAN', 'KHO']);
 
   // Keyboard accessibility: Close drawer on Escape when open
@@ -86,6 +87,21 @@ export function Sidebar({ isOpen, isCollapsed, onCloseSidebar }) {
             >
               <span className="nav-icon">⚙️</span>
               <span className="nav-label">Nhật Ký Làm Việc</span>
+            </NavLink>
+          </div>
+        )}
+
+        {/* Tổ Cắt */}
+        {canSeeCut && (
+          <div className="nav-section">
+            <span className="nav-section-title">Quy Trình Cắt</span>
+            <NavLink
+              to="/working/to-cat"
+              className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
+              onClick={onCloseSidebar}
+            >
+              <span className="nav-icon">✂️</span>
+              <span className="nav-label">Báo Cáo Tổ Cắt</span>
             </NavLink>
           </div>
         )}
