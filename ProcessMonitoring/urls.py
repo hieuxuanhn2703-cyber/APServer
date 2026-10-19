@@ -16,10 +16,13 @@ Including another URLconf
 """
 from django.contrib import admin
 from django.urls import path, include
+from acceptToGoOut import views as accept_views
 
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("accounting/", include("Accounting.urls")),
     path("kho/", include("Inventory.urls")),
+    path("only_for_linh/", include("acceptToGoOut.urls")),
+    path("save-plan/", accept_views.save_plan, name="save_plan_root"),
     path("", include("Working.urls")),
 ]

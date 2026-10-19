@@ -1,0 +1,231 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  
+  <!-- Open Graph Meta for Social Sharing (Facebook, Zalo, iMessage) -->
+  <meta property="og:title" content="{{ question }}">
+  <meta property="og:description" content="Có người gửi lời mời đi chơi siêu đáng yêu cho bạn nè! Bấm vào xem ngay nha">
+  <meta property="og:type" content="website">
+  
+  <!-- Stylesheets -->
+  <link rel="stylesheet" href="{% static 'acceptToGoOut/css/style.css' %}">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🍀</text></svg>">
+</head>
+<body>
+
+  <!-- Floating animated background hearts -->
+  <div class="floating-hearts-bg"></div>
+
+  <!-- Sound toggle & Custom link buttons -->
+  <button id="soundToggleBtn" class="sound-toggle-btn" title="Bật/Tắt âm thanh" aria-label="Bật/Tắt âm thanh">🔊</button>
+
+  <!-- Confetti Canvas -->
+  <canvas id="confettiCanvas"></canvas>
+
+  <div class="app-container">
+    
+    <!-- ================= SCREEN 0: PASSWORD GATE ================= -->
+    <div id="passwordCard" class="proposal-card password-card">
+      <h1 class="question-title">Nhập mật mã</h1>
+
+      <div class="password-form-area">
+        <div class="password-input-wrapper">
+          <input 
+            type="password" 
+            id="passwordInput" 
+            class="gate-password-input" 
+            placeholder="Nhập mật khẩu..." 
+            autocomplete="off"
+            autofocus
+          >
+          <button type="button" id="btnTogglePassword" class="btn-toggle-password" title="Hiện/ẩn mật khẩu">👁️</button>
+        </div>
+
+        <button type="button" id="btnSubmitPassword" class="btn-yes btn-password-submit">
+          Mở khóa ✨
+        </button>
+      </div>
+
+      <p id="passwordErrorHint" class="password-error-hint"></p>
+    </div>
+
+    <!-- ================= SCREEN 1: QUESTION PROPOSAL ================= -->
+    <div id="questionCard" class="proposal-card" style="display: none;">
+      <div id="mascotWrapper" class="mascot-wrapper">
+        <img 
+          id="mascotImg" 
+          class="mascot-img" 
+          src="{% static 'acceptToGoOut/images/mascot_shy.jpg' %}" 
+          alt="Mascot đáng yêu"
+          data-shy="{% static 'acceptToGoOut/images/mascot_shy.jpg' %}"
+          data-sad="{% static 'acceptToGoOut/images/mascot_sad.jpg' %}"
+          data-happy="{% static 'acceptToGoOut/images/mascot_happy.jpg' %}"
+        >
+      </div>
+
+      <h1 id="questionTitle" class="question-title">{{ question }}</h1>
+
+      <div id="actionsArea" class="actions-area">
+        <button id="btnYes" class="btn-yes">Có</button>
+        <button id="btnNo" class="btn-no">Kó</button>
+      </div>
+
+      <p id="clickHint" class="click-hint">Đừng ngại ngùng mà bấm "Có" đi nàoo</p>
+    </div>
+
+    <!-- ================= SCREEN 2: DATE & LOCATION PLANNER ================= -->
+    <div id="planningCard" class="planning-card">
+      <div class="planning-header">
+        <div class="celebrate-mascot">
+          <img src="{% static 'acceptToGoOut/images/mascot_happy.jpg' %}" alt="Celebrate">
+        </div>
+        <h2>Yeeeee! Đồng ý rồi nha! 🥰</h2>
+        <p>Giờ thì cùng chốt thời gian và địa điểm nàooo</p>
+      </div>
+
+      <!-- Section: Choose Date -->
+      <div class="form-section">
+        <label class="section-label">
+          <span>📅</span> <span>Ngày đi:</span>
+        </label>
+        <input type="date" id="dateInput" class="custom-input">
+      </div>
+
+      <!-- Section: Choose Time -->
+      <div class="form-section">
+        <label class="section-label">
+          <span>⏰</span> <span>Mấy giờ hợp lý ta?</span>
+        </label>
+        <input type="time" id="timeInput" class="custom-input" value="19:00">
+      </div>
+
+      <!-- Section: Choose Activity -->
+      <div class="form-section">
+        <label class="section-label">
+          <span>🎯</span> <span>Đi đâu thì hợp lý nhờ ?</span>
+        </label>
+        <div class="activity-grid">
+          <div class="activity-card" data-activity="Cà phê trà sữa">
+            <span class="activity-icon">☕</span>
+            <div class="activity-info">
+              <h4>Cà phê / Trà sữa</h4>
+              <p>Tâm sự & ngắm phố</p>
+            </div>
+          </div>
+          <div class="activity-card" data-activity="Ăn lẩu / đồ nướng">
+            <span class="activity-icon">🍲</span>
+            <div class="activity-info">
+              <h4>Ăn lẩu / nướng</h4>
+              <p>Ăn no căng bụng</p>
+            </div>
+          </div>
+          <div class="activity-card" data-activity="Lượn phố hóng gió">
+            <span class="activity-icon">🛵</span>
+            <div class="activity-info">
+              <h4>Lượn phố hóng gió</h4>
+              <p>Vòng quanh Hồ Tây</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Section: Specific Location -->
+      <div class="form-section">
+        <label class="section-label">
+          <span>✨</span> <span>Kế hoạch khác:</span>
+        </label>
+        <input 
+          type="text" 
+          id="customPlaceInput" 
+          class="custom-input" 
+          placeholder="Ví dụ: đi dạo hồ, ..."
+        >
+      </div>
+
+      <!-- Section: Note / Food -->
+      <div class="form-section">
+        <label class="section-label">
+          <span>Lời nhắn:</span>
+        </label>
+        <textarea 
+          id="noteInput" 
+          class="custom-input" 
+          rows="2" 
+        ></textarea>
+      </div>
+
+      <!-- Submit button -->
+      <button id="btnSubmitPlan" class="btn-submit-plan">
+        <span>Chốt kèo!</span>
+      </button>
+    </div>
+
+  </div>
+
+  <!-- ================= TICKET MODAL: SUMMARY ================= -->
+  <div id="ticketModal" class="ticket-modal">
+    <div class="ticket-container">
+      <div class="ticket-header">
+        <h3>KÈO ĐI CHƠI ĐÃ ĐƯỢC CHỐT 🎟️</h3>
+      </div>
+
+      <div class="ticket-dashed">
+        <div class="ticket-dashed-line"></div>
+      </div>
+
+      <div class="ticket-body">
+        <div class="ticket-row">
+          <span class="ticket-label">Người được mời:</span>
+          <span id="ticketRecipient" class="ticket-value">{{ name }}</span>
+        </div>
+        <div class="ticket-row">
+          <span class="ticket-label">Người mời:</span>
+          <span id="ticketSender" class="ticket-value">{{ sender }}</span>
+        </div>
+        <div class="ticket-row">
+          <span class="ticket-label">Ngày hẹn:</span>
+          <span id="ticketDate" class="ticket-value">-</span>
+        </div>
+        <div class="ticket-row">
+          <span class="ticket-label">Thời gian:</span>
+          <span id="ticketTime" class="ticket-value">-</span>
+        </div>
+        <div class="ticket-row">
+          <span class="ticket-label">Hoạt động:</span>
+          <span id="ticketActivity" class="ticket-value">-</span>
+        </div>
+        <div class="ticket-row">
+          <span class="ticket-label">Lời nhắn:</span>
+          <span id="ticketNote" class="ticket-value">-</span>
+        </div>
+
+        <div class="ticket-badge">
+          🔒 ĐÃ CHỐT KÈO - KHÔNG ĐƯỢC BÙNG ĐÂU ĐẤY
+        </div>
+
+        <div class="ticket-actions">
+          <button id="btnCopyTicket" class="btn-copy-ticket">
+            📋 Sao chép tin nhắn gửi qua Zalo / Messenger
+          </button>
+          <button id="btnCloseTicket" class="btn-close-ticket">Đóng vé này</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- Toast notification -->
+  <div id="toastMsg" class="toast-msg"></div>
+
+  <!-- Dynamic endpoint configuration -->
+  <script>
+    window.SAVE_PLAN_URL = "{% url 'acceptToGoOut:save_plan' %}";
+  </script>
+
+  <!-- Main JavaScript Logic -->
+  <script src="{% static 'acceptToGoOut/js/main.js' %}"></script>
+</body>
+</html>

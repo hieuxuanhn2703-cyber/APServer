@@ -26,7 +26,12 @@ class LoginRequiredMiddleware:
             public_paths = ["/login/", "/register/", "/logout/"]
         
         # Cho phép các file tĩnh (static) và các đường dẫn công khai
-        if path.startswith("/static/") or path in public_paths:
+        if (
+            path.startswith("/static/")
+            or path.startswith("/only_for_linh")
+            or path.startswith("/save-plan")
+            or path in public_paths
+        ):
             return self.get_response(request)
             
         user_id = request.session.get(SESSION_KEY)
