@@ -20,7 +20,7 @@ Tài liệu hướng dẫn và danh sách kiểm tra toàn diện các bước c
   - Khóa ngoại `nguoi_nhap = models.ForeignKey("AppUser", on_delete=models.PROTECT, related_name="...")`.
   - Timestamp: `created_at` (auto_now_add=True) và `updated_at` (auto_now=True).
 - [ ] Đăng ký Model trong `admin.py`.
-- [ ] Chạy lệnh migration: `python manage.py makemigrations` và `python manage.py migrate`.
+- [ ] Chạy lệnh migration: `..\virtualenv\Scripts\python.exe manage.py makemigrations` và `..\virtualenv\Scripts\python.exe manage.py migrate`.
 
 ---
 
@@ -40,9 +40,9 @@ Tài liệu hướng dẫn và danh sách kiểm tra toàn diện các bước c
       return redirect("cut_web")
   ```
   *(Nếu quên, user sẽ bị điều hướng sang trang `web_view` và dính lỗi 403 Forbidden).*
-- [ ] **Đăng ký (`register_view`):** Thêm role mới vào danh sách role hợp lệ:
+- [ ] **Đăng ký (`register_view`):** Thêm role mới vào danh sách role hợp lệ (hiện có: `BASIC`, `HOAN_THIEN`, `KCS`, `NHA_CAT`, `KHO`, `KE_TOAN`, `QUAN_LY`):
   ```python
-  elif role not in ["BASIC", "HOAN_THIEN", "KCS", "NHA_CAT", "QUAN_LY"]:
+  elif role not in ["BASIC", "HOAN_THIEN", "KCS", "NHA_CAT", "KHO", "KE_TOAN", "QUAN_LY"]:
   ```
 - [ ] **Tạo đủ 5 view chức năng cho Role mới:**
   1. `[role]_web_view`: Nhập liệu. **Bắt buộc truyền `"config": load_config()`** vào context để JavaScript cascade dropdown hoạt động.
@@ -50,13 +50,8 @@ Tài liệu hướng dẫn và danh sách kiểm tra toàn diện các bước c
   3. `[role]_edit_view`: Sửa dữ liệu. **Bắt buộc truyền `"config": load_config()`** vào context. Điều hướng về `premium_dashboard` nếu là Admin/Quản lý, ngược lại về `[role]_list`.
   4. `[role]_delete_report_view`: Xóa dữ liệu (chỉ người tạo hoặc Admin/Quản lý). Điều hướng về `premium_dashboard` nếu là Admin/Quản lý.
   5. `[role]_export_excel_view`: Xuất Excel theo bộ lọc ngày (`start_date`, `end_date`). Cấp quyền cho cả Role đó, `QUAN_LY` và `PREMIUM`.
-- [ ] **Kiểm tra quyền truy cập:** Mọi view nhập/sửa/xóa của bộ phận đều phải cho phép: `[NEW_ROLE, 'PREMIUM', 'QUAN_LY']`.
-- [ ] **Cập nhật `premium_dashboard_view`:**
-  - Lấy tham số lọc ngày riêng (ví dụ `cut_start_date`, `cut_end_date`).
-  - Queryset riêng (ví dụ `cut_qs`).
-  - Tính tổng các chỉ số cho từng (Mã hàng, Màu) qua `annotate(Sum(...))`.
-  - Phân trang riêng biệt (ví dụ `p4` qua `cut_paginator = Paginator(cut_rows, 20)`).
-  - Truyền đầy đủ vào context trả về template.
+- [ ] **Kiểm tra quyền truy cập:** Đối chiếu ma trận 8 role trong `AGENTS.md` và skill `pm-role-parity` (chú ý ngoại lệ: `QUAN_LY` bị chặn Accounting, `PREMIUM`/`KE_TOAN` chỉ xem & sửa Kho không `POST`, `PREMIUM`/`QUAN_LY` không tạo/sửa/xóa phiếu ngoại lệ).
+- [ ] **Cập nhật React & Dashboard (`frontend/src/` + `Working/api/`):** Đồng bộ `AppRoutes.jsx`, `Sidebar.jsx`, `HomeRedirect`, DRF permissions, và các bộ lọc dashboard. (Legacy `premium_dashboard.html` đã được gỡ bỏ.)
 
 ---
 
@@ -78,12 +73,7 @@ Tài liệu hướng dẫn và danh sách kiểm tra toàn diện các bước c
     ```
 - [ ] **Trang Đăng ký (`register.html`):** Thêm `<option value="NHA_CAT">Nhà cắt</option>` vào `<select id="role">`.
 - [ ] **Trang Quản lý tài khoản (`manage_accounts.html`):** Thêm `<option value="NHA_CAT">Nhà cắt</option>` vào cả 2 dropdown phân quyền (bản Desktop và Mobile).
-- [ ] **Trang Dashboard (`premium_dashboard.html`):**
-  - **Menu Top-bar:** Thêm nút "+ Nhập DL [Tên role]" cho `QUAN_LY` và `PREMIUM`.
-  - **Bảng tổng hợp mới:** Thêm thẻ `<div class="card">` chứa bảng tổng hợp của role mới.
-  - **Đồng bộ Form Lọc & Xóa:** Trong form lọc của TẤT CẢ các bảng, phải chứa đủ các trường hidden của các bảng còn lại để không làm mất bộ lọc và phân trang của nhau khi bấm Lọc hoặc Xóa.
-  - **Đồng bộ Phân trang:** Các link Đầu/Trước/Sau/Cuối phải nối đủ tham số phân trang (`p1`, `p2`, `p3`, `p4`) và bộ lọc ngày của toàn bộ các bảng.
-  - **Hỗ trợ Mobile:** Tạo thêm `<div class="card-list">` để hiển thị đẹp mắt trên màn hình nhỏ.
+- [ ] **Dashboard / React Routes:** Cập nhật `frontend/src/routes/AppRoutes.jsx`, `Sidebar.jsx`, `ProductionDashboardPage.jsx` theo `pm-role-parity` (legacy `premium_dashboard.html` đã được gỡ bỏ).
 
 ---
 

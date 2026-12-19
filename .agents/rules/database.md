@@ -29,7 +29,7 @@ If a model change is required:
 2. Identify affected models. Pay special attention to cross-app relationships (e.g., `Accounting` and `Inventory` models using `ForeignKey` to `Working.AppUser` or `Working.ProductColor`).
 3. Identify migration impact.
 4. Implement only after the task requires it.
-5. Run the appropriate Django validation/migration checks (`python manage.py makemigrations`, `python manage.py check`).
+5. Run the appropriate Django validation/migration checks (`..\virtualenv\Scripts\python.exe manage.py makemigrations --check --dry-run`, `..\virtualenv\Scripts\python.exe manage.py check`).
 
 ## Security
 

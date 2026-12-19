@@ -11,6 +11,7 @@ export function ProductionFilterBar({
   setEndDate,
   productsList = [],
   showDateFilters = true,
+  hasExtraFilters = false,
   onResetFilters,
 }) {
   // Cascading colors: if maHang selected, filter colors for that product
@@ -32,7 +33,7 @@ export function ProductionFilterBar({
       .sort((a, b) => a.localeCompare(b, 'vi'));
   }, [maHang, productsList]);
 
-  const hasFilter = Boolean(maHang || mau || (showDateFilters && (startDate || endDate)));
+  const hasFilter = Boolean(maHang || mau || hasExtraFilters || (showDateFilters && (startDate || endDate)));
 
   return (
     <div className="prod-filter-container">

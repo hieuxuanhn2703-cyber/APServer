@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
 
 /**
  * Reusable Form State Hook for Worker Data Entry Forms
@@ -28,6 +28,7 @@ export function useWorkerForm({
   const [submitError, setSubmitError] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
+  const isSubmittingRef = useRef(false);
 
   const setFieldValue = useCallback((name, value) => {
     setValues((prev) => ({ ...prev, [name]: value }));
@@ -75,6 +76,7 @@ export function useWorkerForm({
     setValues(nextValues || initialValues);
     setErrors({});
     setSubmitError(null);
+    isSubmittingRef.current = false;
     setIsSubmitting(false);
     setIsSuccess(false);
   }, [initialValues]);
@@ -84,8 +86,8 @@ export function useWorkerForm({
       e.preventDefault();
     }
 
-    // Prevent duplicate submissions
-    if (isSubmitting) {
+    // Prevent duplicate submissions synchronously before React re-renders disabled state
+    if (isSubmittingRef.current || isSubmitting) {
       return;
     }
 
@@ -100,6 +102,7 @@ export function useWorkerForm({
       }
     }
 
+    isSubmittingRef.current = true;
     setIsSubmitting(true);
     setSubmitError(null);
     setErrors({});
@@ -146,6 +149,7 @@ export function useWorkerForm({
         onError(err);
       }
     } finally {
+      isSubmittingRef.current = false;
       setIsSubmitting(false);
     }
   }, [values, isSubmitting, validate, onSubmit, onSuccess, onError]);

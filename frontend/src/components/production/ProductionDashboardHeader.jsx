@@ -5,7 +5,8 @@ export function ProductionDashboardHeader({
   subtitle = 'Tiến độ chi tiết từng công đoạn theo Mã hàng & Màu sắc',
   onRefresh,
   isLoading,
-  exportUrl,
+  onExport,
+  isExporting = false,
 }) {
   return (
     <div className="prod-header">
@@ -35,12 +36,12 @@ export function ProductionDashboardHeader({
           </button>
         )}
 
-        {exportUrl && (
-          <a
-            href={exportUrl}
+        {onExport && (
+          <button
+            type="button"
             className="prod-btn prod-btn-primary prod-btn-export"
-            target="_blank"
-            rel="noopener noreferrer"
+            onClick={onExport}
+            disabled={isExporting || isLoading}
             title="Xuất báo cáo Excel"
           >
             <svg
@@ -57,8 +58,8 @@ export function ProductionDashboardHeader({
               <polyline points="7 10 12 15 17 10"></polyline>
               <line x1="12" y1="15" x2="12" y2="3"></line>
             </svg>
-            <span>Xuất Excel</span>
-          </a>
+            <span>{isExporting ? 'Đang xuất...' : 'Xuất Excel'}</span>
+          </button>
         )}
       </div>
     </div>

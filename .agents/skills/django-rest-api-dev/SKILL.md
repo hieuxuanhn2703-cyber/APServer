@@ -1,20 +1,17 @@
 ---
 name: django-rest-api-dev
-description: Instructions for setting up DRF serializers and views that respect the custom AppUser model.
+description: Instructions for maintaining and extending DRF serializers, permissions, and views that respect the custom AppUser model.
 ---
 
-# Django REST API Development (Migration Target)
+# Django REST API Development
 
-## Overview
-This project is planning to migrate from Django Templates to React. As part of this, Django REST Framework (DRF) APIs must be built.
+## Status
+IMPLEMENTED under `/api/v1/` (`ProcessMonitoring/api/`, `Working/api/`, `Accounting/api/`, `Inventory/api/`).
 
 ## Guidelines
-1. **Status**: APIs are CURRENTLY NOT IMPLEMENTED. Do not build them unless executing the React Migration phase.
-2. **Serializers**: 
-   - Ensure foreign keys (e.g., `AppUser`, `ProductColor`) are serialized logically. You may need to use nested serializers for GET requests (to show user names) and PrimaryKeyRelatedFields for POST/PUT requests.
-3. **Views**: 
-   - Prefer `ModelViewSet` or `APIView`.
-   - APIs must live under specific URL prefixes, such as `/api/v1/...`.
-4. **Permissions**: 
-   - You MUST map the existing `LoginRequiredMiddleware` and role-based checks (from `AppUser.role`) into DRF Custom Permission classes (e.g., `IsKCSRole`, `IsPremiumRole`).
-5. **Pagination**: Always paginate list views.
+1. **Serializers**: Return nested user/object info for `GET` reads; never trust client-supplied `nguoi_nhap` or `nguoi_xuat` (set from `request.user` in `perform_create()`).
+2. **Permissions**: Enforce the exact 8-role matrix in `AGENTS.md` Section 3 using explicit DRF permission classes (never expose financial/pricing endpoints like `ProductPriceViewSet` via bare `IsAppUser`).
+3. **Pagination**: Default `PageNumberPagination` has `PAGE_SIZE = 20`. Do not assume `?page_size=1000` works unless explicitly enabled.
+4. **Dates & Numbers**: Use timezone-aware `parse_date_range` (`Working/services.py`) for `DateTimeField` filtering and reject `NaN`/`Inf`/invalid dates with HTTP `400`.
+5. **Performance**: Use `select_related()` / `prefetch_related()` and guard with `assertNumQueries` where appropriate.
+6. **Tests**: Add `APITestCase` coverage for validation, `403` role checks, ownership, and edge cases; run `..\virtualenv\Scripts\python.exe manage.py test`.

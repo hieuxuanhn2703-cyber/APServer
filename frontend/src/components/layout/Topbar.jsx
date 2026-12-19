@@ -1,6 +1,17 @@
 import React from 'react';
 import { useAuth } from '../../hooks/useAuth';
 
+const ROLE_LABELS = {
+  PREMIUM: 'Quản trị viên',
+  QUAN_LY: 'Quản lý',
+  KE_TOAN: 'Kế toán',
+  KHO: 'Kho',
+  NHA_CAT: 'Nhà cắt',
+  BASIC: 'Sản xuất',
+  KCS: 'KCS',
+  HOAN_THIEN: 'Hoàn thiện',
+};
+
 export function Topbar({ onToggleSidebar, isSidebarOpen = true, title = 'Tổng Quan Hệ Thống' }) {
   const { user } = useAuth();
 
@@ -30,7 +41,7 @@ export function Topbar({ onToggleSidebar, isSidebarOpen = true, title = 'Tổng 
           <span style={{ color: 'var(--text-muted)' }}>Xin chào,</span>
           <strong>{user?.name || user?.account}</strong>
           <span className="user-role-badge" style={{ margin: 0 }}>
-            {user?.role}
+            {ROLE_LABELS[user?.role] || user?.role || 'Nhân viên'}
           </span>
         </div>
       </div>

@@ -1,61 +1,22 @@
 # Feature Implementation Workflow
 
-Use this process when implementing a new feature in this project. The process MUST follow: Analyze → Plan → Implement → Test → Review.
+> **Note:** For the current full Django + DRF + React workflow, follow the `pm-feature-and-fix` skill (`.agents/skills/pm-feature-and-fix/SKILL.md`), `pm-role-parity`, and `pm-browser-verify`.
 
-## Phase 1 — Analyze
+Use this process: **Analyze → Plan → Implement → Verify → Record Lesson Learned → Report**.
 
-1. Read the user's request.
-2. Identify the expected behavior.
-3. Inspect the relevant existing code (dependencies between `Working`, `Accounting`, `Inventory`).
-4. Find related models, views, URLs, templates, JavaScript and CSS.
-5. Identify existing functionality that can be reused.
+## Quick Checklist
 
-## Phase 2 — Plan
-
-Before modifying code:
-1. Explain the implementation approach.
-2. List files that need to change.
-3. Explain why each file needs to change.
-4. Identify possible side effects.
-5. Identify database/migration impact if any.
-
-For small, obvious changes, keep the plan concise.
-For architectural or database changes, ask for confirmation before proceeding.
-
-## Phase 3 — Implement
-
-Implement the smallest reasonable change.
-
-Rules:
-- Follow existing project conventions.
-- Reuse existing code.
-- Avoid unrelated refactoring.
-- Do not modify unrelated files.
-- Do not introduce unnecessary dependencies.
-
-## Phase 4 — Validate
-
-After implementation:
-1. Run appropriate project checks (`python manage.py check`).
-2. Run relevant tests if any. Ensure 23+ tests pass successfully.
-3. Check for syntax errors.
-4. Check affected frontend behavior, including mobile responsiveness (`max-width: 640px`).
-5. **Verify Database Queries:** Use `select_related()` to ensure no N+1 query overhead in list/dashboard views.
-6. **Verify Roles:** Check that UI restrictions (buttons, sidebar links) hide correctly for `PREMIUM`, `QUAN_LY`, and other roles.
-7. Review git diff.
-
-## Phase 5 — Report
-
-Provide:
-
-### Changes made
-List the important changes.
-
-### Files changed
-List every modified/created file.
-
-### Validation
-List commands/tests executed and their results.
-
-### Potential issues
-Mention anything that still needs attention.
+1. Read `AGENTS.md` and `lesson_learn/README.md`.
+2. Inspect related code across `Working/`, `Accounting/`, `Inventory/`, `ProcessMonitoring/api/`, and `frontend/src/`.
+3. Check role permissions across all 8 roles (`PREMIUM`, `QUAN_LY`, `KE_TOAN`, `KHO`, `NHA_CAT`, `BASIC`, `KCS`, `HOAN_THIEN`).
+4. Implement the minimal change (use `useRef` double-submit locks, `loading` guards in `useEffect`, camelCase SVG props, `select_related()`/`prefetch_related()`).
+5. Verify according to the **Tier 1 / Tier 2 / Tier 3** matrix in `AGENTS.md`:
+   - Tier 1 (low): `cd frontend; npm run build` + targeted UI check.
+   - Tier 2 (medium) & Tier 3 (high):
+     - `..\virtualenv\Scripts\python.exe manage.py check`
+     - `..\virtualenv\Scripts\python.exe manage.py makemigrations --check --dry-run`
+     - `..\virtualenv\Scripts\python.exe manage.py test` (**105+ tests PASS**, add `APITestCase` for new logic/permissions)
+     - `cd frontend; npm run build`
+     - `node .agents/skills/pm-browser-verify/scripts/verify_full_parity.mjs` (mandatory for Tier 3 or shared flows; use `browser-verifier` for new E2E checks with `try/finally` DB cleanup, `APP_BUG`/`TEST_ISSUE`/`ENV_ISSUE` classification, max 3 Dev ↔ QA loops)
+6. Update `lesson_learn/README.md` if any real bug was found and fixed.
+7. Report changed files, exact verification outputs, and any remaining caveats.

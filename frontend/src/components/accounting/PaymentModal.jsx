@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { createPayment, deletePayment } from '../../api/accounting';
+import { getLocalTodayISO } from '../../utils/date';
 
 function formatNumber(num) {
   if (num === null || num === undefined || isNaN(num)) return '0';
@@ -17,22 +18,28 @@ export function PaymentModal({
   const [soTienStr, setSoTienStr] = useState('');
   const [ghiChu, setGhiChu] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const isSubmittingRef = useRef(false);
   const [isDeletingId, setIsDeletingId] = useState(null);
+  const isDeletingRef = useRef(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
 
-  // Reset form when opened for a specific row
+  // Reset form only when opened or switching to a different product_color row
+  const rowId = row?.product_color_id ?? null;
   useEffect(() => {
     if (isOpen && row) {
-      const today = new Date().toISOString().split('T')[0];
+      const today = getLocalTodayISO();
       setNgayThanhToan(today);
       const remaining = row.tien_chua_thanh_toan > 0 ? row.tien_chua_thanh_toan : 0;
       setSoTienStr(remaining > 0 ? formatNumber(remaining) : '');
       setGhiChu('');
       setErrorMessage('');
       setSuccessMessage('');
+      isSubmittingRef.current = false;
+      isDeletingRef.current = false;
     }
-  }, [isOpen, row]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, rowId]);
 
   // Handle escape key to close
   useEffect(() => {
@@ -66,7 +73,7 @@ export function PaymentModal({
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (isSubmitting) return;
+    if (isSubmittingRef.current || isSubmitting) return;
     setErrorMessage('');
     setSuccessMessage('');
 
@@ -81,6 +88,7 @@ export function PaymentModal({
       return;
     }
 
+    isSubmittingRef.current = true;
     try {
       setIsSubmitting(true);
       await createPayment({
@@ -98,17 +106,19 @@ export function PaymentModal({
     } catch (err) {
       setErrorMessage(err.message || 'Có lỗi xảy ra khi lưu đợt thanh toán.');
     } finally {
+      isSubmittingRef.current = false;
       setIsSubmitting(false);
     }
   };
 
   const handleDelete = async (paymentId) => {
-    if (isDeletingId !== null) return;
+    if (isDeletingRef.current || isDeletingId !== null) return;
 
     if (!window.confirm('Bạn có chắc chắn muốn xóa đợt thanh toán này không?')) {
       return;
     }
 
+    isDeletingRef.current = true;
     try {
       setIsDeletingId(paymentId);
       setErrorMessage('');
@@ -118,6 +128,7 @@ export function PaymentModal({
     } catch (err) {
       setErrorMessage(err.message || 'Không thể xóa đợt thanh toán.');
     } finally {
+      isDeletingRef.current = false;
       setIsDeletingId(null);
     }
   };

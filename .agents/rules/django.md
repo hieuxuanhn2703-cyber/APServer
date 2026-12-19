@@ -1,39 +1,28 @@
 # Django Instructions
 
+**Status**: IMPLEMENTED (`Django 6.0.6` + `DRF 3.18.0` + `MySQL`, parallel React 18 SPA in `frontend/` and legacy Django UI in `templates/`/`static/`).
+
 ## Architecture
 
-- **Models:** The primary models are `ProcessReport`, `AppUser`, `FinishingReport`, `KcsReport`, `CutReport`, `Product`, `ProductColor`, and `ProductSize`. Always inspect `Working/models.py` before making changes.
-- **Views:** Views handle the business logic. Check `Working/views.py` to understand existing flows before creating new views.
-- **URLs:** Routing is split between `ProcessMonitoring/urls.py` and `Working/urls.py`.
-- **Forms:** Forms are defined in `Working/forms.py` and rendered using Django Templates.
-- **Templates:** Use existing templates in `Working/templates/` as references for structure.
-- **Static files:** Placed in `Working/static/working/`.
-- **Authentication:** The project uses a custom `AppUser` model with specific roles (`BASIC`, `HOAN_THIEN`, `KCS`, `NHA_CAT`, `QUAN_LY`, `PREMIUM`). Do not change authentication behavior or bypass this model without explicit approval.
-- **APIs:** No distinct API framework (e.g., DRF) is currently implemented. The project uses standard Django form submissions. Do NOT create APIs unless explicitly instructed as part of the React Migration.
+- **Models:** `Working/models.py` (`ProcessReport`, `AppUser`, `FinishingReport`, `KcsReport`, `CutReport`, `DefectReturnReport`, `SampleTakeReport`, `Product`, `ProductColor`, `ProductSize`), `Accounting/models.py`, `Inventory/models.py`.
+- **Views & Services:** Legacy Django views live in `{Working,Accounting,Inventory}/views.py`; shared business logic belongs in `services.py`; Excel workbook generators live in `{Working,Accounting}/excel_exports.py`; DRF APIs live in `{ProcessMonitoring,Working,Accounting,Inventory}/api/`.
+- **Authentication:** Custom `AppUser` model with **8 roles**: `PREMIUM`, `QUAN_LY`, `KE_TOAN`, `KHO`, `NHA_CAT`, `BASIC`, `KCS`, `HOAN_THIEN` (see `AGENTS.md` Section 3 for exact permissions).
 - **Migrations:** Located in `Working/migrations/`, `Accounting/migrations/`, and `Inventory/migrations/`.
-- **Testing:** Existing tests run via `python manage.py test`. Ensure 23+ tests pass successfully after modifications.
+- **Testing:** Run `..\virtualenv\Scripts\python.exe manage.py test`.
 
 ## Rules
 
-- Inspect existing implementation before creating a new one.
-- Reuse existing models, views, utilities, and services when appropriate.
-- Do not duplicate business logic.
-- Do not modify database models unless the task explicitly requires it.
-- Do not delete or rewrite migrations unnecessarily.
-- Follow existing Django app boundaries (`Working` app).
-- Follow existing naming conventions.
-- Keep business logic out of templates.
-- Do not change authentication behavior without explicit approval.
+- Reuse existing models, services, serializers, and utilities; avoid duplicating logic.
+- Do not modify database models or delete/rewrite migrations unless explicitly required and approved.
+- Filter worker Excel exports and worker lists by `nguoi_nhap=current_user` for worker roles.
+- Use `select_related()` / `prefetch_related()` to prevent N+1 queries (do not chain `.order_by()` onto prefetched managers).
+- Wrap critical multi-step updates (e.g., receive flows) in `transaction.atomic()` + `select_for_update()`.
+- Require `POST` (`@require_POST`) on destructive legacy delete views.
+- Validate `next` / `HTTP_REFERER` redirects with `url_has_allowed_host_and_scheme()`.
+- Always pass `"config": load_config()` to legacy templates using `cascade_select.js`.
 
 ## Validation Commands
 
-After Python/Django changes, use the project's validation commands:
-- `python manage.py check`
-
-## Django Backend Guidelines (Learned from Session)
-
-- **Database Performance:** MUST use `.select_related()` (e.g., `.select_related('nguoi_nhap')`) for report lists (List and Dashboard views) to prevent N+1 Query problems when displaying related models.
-- **Data Integrity:** MUST wrap critical cross-model operations in `transaction.atomic()`. If an operation can fail halfway through (e.g., adding products and colors simultaneously), use transactions to ensure all-or-nothing saves.
-- **Deletion Rules:** The project uses `on_delete=models.PROTECT` extensively (e.g., deleting a User with associated reports throws `ProtectedError`). Do NOT ignore this error implicitly; handle it gracefully or leave it to be resolved architecturally.
-- **Toggle Features:** Be mindful of feature toggles like `ENABLE_SIZES`. Logic that handles sizes should respect this toggle to keep the system operational if it is disabled.
-- **Dynamic Contexts:** Any view that renders an edit template for an entry form MUST include `config = load_config()` in its context so the frontend Javascript can function properly.
+- `..\virtualenv\Scripts\python.exe manage.py check`
+- `..\virtualenv\Scripts\python.exe manage.py makemigrations --check --dry-run`
+- `..\virtualenv\Scripts\python.exe manage.py test`

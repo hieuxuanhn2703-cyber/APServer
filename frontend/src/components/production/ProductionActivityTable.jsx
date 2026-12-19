@@ -1,4 +1,5 @@
 import React from 'react';
+import ExcelColumnFilter from '../common/ExcelColumnFilter';
 
 function formatNumber(val) {
   if (val === null || val === undefined) return '-';
@@ -45,7 +46,21 @@ export function ProductionActivityTable({
   pageSize = 20,
   onPageChange,
   isLoading = false,
+  filterOptions = {},
+  onColumnFilterChange,
 }) {
+  const renderFilterHeader = (label, colKey) => (
+    <span className="th-filter-wrap">
+      <span>{label}</span>
+      <ExcelColumnFilter
+        title={label}
+        options={filterOptions[colKey]?.options || []}
+        selected={filterOptions[colKey]?.selected || []}
+        onApply={(vals) => onColumnFilterChange && onColumnFilterChange(colKey, vals)}
+        onClear={() => onColumnFilterChange && onColumnFilterChange(colKey, [])}
+      />
+    </span>
+  );
   if (isLoading) {
     return (
       <div className="prod-loading-state">
@@ -83,11 +98,11 @@ export function ProductionActivityTable({
             {stage === 'cut' && (
               <>
                 <tr>
-                  <th rowSpan="2" className="col-freeze col-nguoi-nhap">Người nhập</th>
+                  <th rowSpan="2" className="col-freeze col-nguoi-nhap">{renderFilterHeader('Người nhập', 'nguoi_nhap_name')}</th>
                   <th rowSpan="2">Ngày làm việc</th>
                   <th rowSpan="2">Ngày nhập</th>
-                  <th rowSpan="2" className="col-ma-hang">Mã hàng</th>
-                  <th rowSpan="2" className="col-mau">Màu</th>
+                  <th rowSpan="2" className="col-ma-hang">{renderFilterHeader('Mã hàng', 'ma_hang')}</th>
+                  <th rowSpan="2" className="col-mau">{renderFilterHeader('Màu', 'mau')}</th>
                   <th rowSpan="2">Cỡ</th>
                   <th rowSpan="2" className="col-numeric">Tổng ĐH</th>
                   <th colSpan="2" className="stage-header">Cắt chính</th>
@@ -112,14 +127,14 @@ export function ProductionActivityTable({
             {stage === 'process' && (
               <>
                 <tr>
-                  <th rowSpan="2" className="col-freeze col-nguoi-nhap">Người nhập</th>
+                  <th rowSpan="2" className="col-freeze col-nguoi-nhap">{renderFilterHeader('Người nhập', 'nguoi_nhap_name')}</th>
                   <th rowSpan="2">Ngày làm việc</th>
                   <th rowSpan="2">Ngày nhập</th>
-                  <th rowSpan="2" className="col-ma-hang">Mã hàng</th>
-                  <th rowSpan="2" className="col-mau">Màu</th>
+                  <th rowSpan="2" className="col-ma-hang">{renderFilterHeader('Mã hàng', 'ma_hang')}</th>
+                  <th rowSpan="2" className="col-mau">{renderFilterHeader('Màu', 'mau')}</th>
                   <th rowSpan="2">Cỡ</th>
-                  <th rowSpan="2">Xưởng</th>
-                  <th rowSpan="2">Tổ</th>
+                  <th rowSpan="2">{renderFilterHeader('Xưởng', 'xuong')}</th>
+                  <th rowSpan="2">{renderFilterHeader('Tổ', 'to')}</th>
                   <th rowSpan="2" className="col-numeric">Số LĐ</th>
                   <th rowSpan="2" className="col-numeric">Tổng ĐH</th>
                   <th colSpan="2" className="stage-header">Nhận BTP</th>
@@ -146,12 +161,14 @@ export function ProductionActivityTable({
             {stage === 'kcs' && (
               <>
                 <tr>
-                  <th rowSpan="2" className="col-freeze col-nguoi-nhap">Người nhập</th>
+                  <th rowSpan="2" className="col-freeze col-nguoi-nhap">{renderFilterHeader('Người nhập', 'nguoi_nhap_name')}</th>
                   <th rowSpan="2">Ngày làm việc</th>
                   <th rowSpan="2">Ngày nhập</th>
-                  <th rowSpan="2" className="col-ma-hang">Mã hàng</th>
-                  <th rowSpan="2" className="col-mau">Màu</th>
+                  <th rowSpan="2" className="col-ma-hang">{renderFilterHeader('Mã hàng', 'ma_hang')}</th>
+                  <th rowSpan="2" className="col-mau">{renderFilterHeader('Màu', 'mau')}</th>
                   <th rowSpan="2">Cỡ</th>
+                  <th rowSpan="2">{renderFilterHeader('Xưởng', 'xuong')}</th>
+                  <th rowSpan="2">{renderFilterHeader('Tổ', 'to')}</th>
                   <th rowSpan="2" className="col-numeric">Tổng ĐH</th>
                   <th colSpan="2" className="stage-header">Qua tay</th>
                   <th colSpan="2" className="stage-header">Đạt</th>
@@ -171,11 +188,11 @@ export function ProductionActivityTable({
             {stage === 'finishing' && (
               <>
                 <tr>
-                  <th rowSpan="2" className="col-freeze col-nguoi-nhap">Người nhập</th>
+                  <th rowSpan="2" className="col-freeze col-nguoi-nhap">{renderFilterHeader('Người nhập', 'nguoi_nhap_name')}</th>
                   <th rowSpan="2">Ngày làm việc</th>
                   <th rowSpan="2">Ngày nhập</th>
-                  <th rowSpan="2" className="col-ma-hang">Mã hàng</th>
-                  <th rowSpan="2" className="col-mau">Màu</th>
+                  <th rowSpan="2" className="col-ma-hang">{renderFilterHeader('Mã hàng', 'ma_hang')}</th>
+                  <th rowSpan="2" className="col-mau">{renderFilterHeader('Màu', 'mau')}</th>
                   <th rowSpan="2">Cỡ</th>
                   <th rowSpan="2" className="col-numeric">Tổng ĐH</th>
                   <th rowSpan="2" className="col-numeric">Tổng nhập HT</th>
@@ -259,6 +276,8 @@ export function ProductionActivityTable({
                   {/* KCS Row */}
                   {stage === 'kcs' && (
                     <>
+                      <td>{r.xuong ?? '-'}</td>
+                      <td>{r.to ?? '-'}</td>
                       <td className="col-numeric font-semibold">{formatNumber(r.tong_don_hang)}</td>
 
                       <td className="col-numeric">{formatNumber(r.qua_tay)}</td>

@@ -4,170 +4,36 @@ trigger: always_on
 
 # React Frontend Instructions
 
-**Status**: NOT IMPLEMENTED YET
+**Status**: IMPLEMENTED (`frontend/`, React 18 + Vite 5 + React Router 6)
 
-## Purpose
+## Stack & Restrictions
 
-This file defines the TARGET frontend architecture.
-
-The current frontend remains Django Templates until individual modules are migrated.
-
-## Technology Stack
-
-- Framework: React
-- Build tool: Vite or Next.js (To be decided when React is implemented)
-- State Management: Context API or Redux (To be decided)
-- Styling: Vanilla CSS (migrating existing `.css` files) or CSS Modules
-- Tailwind: NOT APPROVED
-- Bootstrap: NOT APPROVED
-
-Do not introduce additional frontend frameworks or libraries without explicit approval.
+- React 18 JSX, Vite 5, React Router 6, Vanilla CSS (`.css` files under `frontend/src/`), `AuthContext` + custom hooks (`useAuth`, `useRoles`, `useWorkerForm`, `useCascadeConfig`).
+- **Not approved**: Tailwind, Bootstrap, MUI, Redux, Zustand, MobX, Formik, TanStack Query. Do not add them without explicit approval.
 
 ## Architecture
 
-Target architecture:
+`React (localhost:5173)` → `REST API (/api/v1/)` → `Django Backend (localhost:8000)` → `MySQL (process_monitoring)`
 
-React
-    ↓
-REST API
-    ↓
-Django Backend
-    ↓
-Database
+- All data fetching/mutations go through `frontend/src/api/*` (`client.js`, `auth.js`, `working.js`, `accounting.js`, `inventory.js`).
+- Never send `nguoi_nhap` or `nguoi_xuat` from client payloads.
+- Always wrap protected routes in `<ProtectedRoute allowedRoles={[...]}>` matching backend permissions and `AGENTS.md`.
+- Keep `Sidebar.jsx` and `HomeRedirect` aligned with the 8-role matrix in `AGENTS.md`.
+- On explicit logout (`Sidebar.jsx`), clear router state (`navigate('/login', { replace: true, state: null })`) so shared-terminal user switching lands cleanly on the new user's home page.
 
-React must never access the database directly.
+## Reusable Components & Coding Rules
 
-Django remains responsible for:
-
-- Business logic
-- Database operations
-- Authentication
-- Authorization
-- Permissions
-- Backend validation
-- Data integrity
-
-React is responsible for:
-
-- UI
-- Presentation
-- Client-side state
-- User interaction
-- API communication
-- Loading states
-- Error states
-
-## Migration Rules
-
-- Do NOT create the React application unless explicitly requested.
-- Do NOT migrate all Django templates at once.
-- Migrate one functional module/page at a time.
-- Preserve existing functionality.
-- Do not redesign the UI during migration unless explicitly requested.
-- Existing Django frontend code must remain functional until its React replacement has been verified.
-
-## Visual Design
-
-During migration:
-
-- Preserve existing visual design.
-- Preserve existing layouts.
-- Preserve existing colors.
-- Preserve existing interaction patterns.
-- Preserve responsive behavior.
-- Reuse existing CSS concepts where practical.
-
-Do not introduce a new design system during migration.
-
-## Existing Frontend Components
-
-Important existing CSS/JS concepts include:
-
-- `.entry-card`
-- `.btn-entry-submit`
-- `.entry-grid`
-- `cascade_select.js`
-- `numeric_input.js`
-
-These must be analyzed before replacing them.
-
-Do not blindly translate existing JavaScript line-by-line.
-
-Understand the existing behavior first, then implement equivalent React behavior.
-
-## Responsive Design
-
-Preserve existing responsive behavior and visual UI/UX guidelines:
-
-- **Mobile Responsiveness:** Data entry forms on mobile devices (`max-width: 640px`) MUST be single-column to avoid overlapping inputs. Existing project-specific classes like `grid-cols-2` and `grid-cols-3` should collapse to `1fr` on mobile.
-- **Table Styling:** Data tables must retain zebra striping, hover highlights, uppercase headers with slightly darker backgrounds, and sticky headers.
-- **Role-based UI Restrictions:** React components must enforce the same UI restrictions as the Django frontend (e.g., hiding menus or edit buttons from `PREMIUM` or `QUAN_LY` roles if they shouldn't access them).
-- Existing project-specific classes such as `grid-cols-2` and `grid-cols-3` are NOT Tailwind classes unless the project explicitly adopts Tailwind.
-
-## API Integration
-
-Once a page has been migrated to React:
-
-React
-    ↓
-Approved REST API
-    ↓
-Django
-
-Rules:
-
-- Do not access the database directly.
-- Do not introduce new HTML form submission flows for React pages. All data must be fetched and submitted via REST API (JSON).
-- Use the approved API contract.
-- Handle loading states.
-- Handle error states.
-- Handle empty states.
-- Respect backend authentication and permissions.
-- **Form Edits:** When users edit a form via React, ensure they are redirected back to their original context after saving (replicating the `?next=` behavior).
-
-During the migration period, existing Django form submissions may remain unchanged until their corresponding module is migrated.
-
-## State Management
-
-State-management architecture is NOT DECIDED YET.
-
-Do not introduce:
-
-- Redux
-- Context API
-- Zustand
-- MobX
-- or another state-management library
-
-unless explicitly approved.
-
-Prefer local React state for simple component state when React implementation begins.
-
-## Component Architecture
-
-Prefer reusable components.
-
-Separate:
-
-- Presentation/UI components (Dumb components for UI rendering)
-- Data-fetching logic (Smart components for API communication)
-- API communication
-- Shared utilities
-
-Avoid unnecessary abstraction.
-Do not create components merely for the sake of abstraction.
-Keep components modular. Example: `<Dashboard />`, `<EntryForm />`, `<DataTable />`.
-Migrate existing logic (like `cascade_select.js`) into state-driven React Components rather than direct DOM manipulation.
+- Reuse `frontend/src/components/worker/*`: `WorkerFormShell`, `WorkerFormField`, `WorkerNumberInput`, `ProductColorCascade`, `FormErrorSummary`, `FormSubmitButton`, `FormSuccessCard`, `ReceiveExceptionModal`.
+- **Synchronous double-submit guard**: Always use a `useRef` lock alongside `useState` for form/modal submits and delete confirmations.
+- **Async mount guard**: In `useEffect` hooks validating pre-populated props against async data (e.g. `ProductColorCascade`), return early while `loading || error || Object.keys(data).length === 0`.
+- **JSX SVG attributes**: Always use camelCase (`strokeWidth`, `strokeLinecap`, `strokeLinejoin`).
+- **Responsive design**: Verify `390×844`, `768×1024`, and `1440×900` (`document.documentElement.scrollWidth <= window.innerWidth`). Collapse `.entry-grid` `grid-cols-2`/`grid-cols-3` to `1fr` and `grid-cols-4` to `repeat(2, 1fr)` on `<= 640px`; toggle desktop table vs mobile cards around `900px`.
+- **Form edits**: Support `?next=` return context when editing from a list/dashboard page.
+- **Pagination**: Remember DRF `PAGE_SIZE = 20`; use `fetchAllPages` helpers when dropdowns/price maps need full datasets.
 
 ## Definition of Done
 
-A React migration is complete only when:
-
-1. Existing functionality is preserved.
-2. API communication works.
-3. Authentication works.
-4. Permissions work.
-5. Loading/error/empty states work.
-6. Responsive behavior is preserved.
-7. Existing Django functionality has been verified.
-8. Legacy frontend code is removed only after successful verification.
+1. Backend check/tests (`manage.py check`, `manage.py test`, `makemigrations --check --dry-run`) pass.
+2. Frontend build (`cd frontend && npm run build`) passes.
+3. Real Chrome CDP browser verification passes for new features + cumulative regression + responsive viewports + `0` console/SVG/network errors.
+4. Any bug discovered and fixed is recorded in `lesson_learn/README.md`.

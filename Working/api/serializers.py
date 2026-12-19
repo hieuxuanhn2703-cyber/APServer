@@ -25,8 +25,19 @@ class AppUserCreateSerializer(serializers.ModelSerializer):
         model = AppUser
         fields = ['id', 'name', 'account', 'password', 'role', 'is_approved']
         extra_kwargs = {
-            'password': {'write_only': True}
+            'password': {'write_only': True, 'required': False}
         }
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        if self.instance is None and not attrs.get('password'):
+            raise serializers.ValidationError({'password': 'Vui lòng nhập mật khẩu.'})
+        return attrs
+
+    def update(self, instance, validated_data):
+        if 'password' in validated_data and not validated_data['password']:
+            validated_data.pop('password')
+        return super().update(instance, validated_data)
 
 class ProductSizeSerializer(serializers.ModelSerializer):
     class Meta:
@@ -261,6 +272,16 @@ class DefectReturnReportSerializer(ProductColorValidationMixin, serializers.Mode
         ]
         read_only_fields = ['nguoi_nhap', 'so_luong_nhan_lai', 'created_at', 'updated_at']
 
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        if self.instance is not None:
+            so_luong_tra = attrs.get('so_luong_tra', self.instance.so_luong_tra)
+            if so_luong_tra < self.instance.so_luong_nhan_lai:
+                raise serializers.ValidationError({
+                    'so_luong_tra': f'Số lượng trả không thể nhỏ hơn số lượng đã nhận lại ({self.instance.so_luong_nhan_lai}).'
+                })
+        return attrs
+
 class SampleReceiveLogSerializer(serializers.ModelSerializer):
     nguoi_nhap_name = serializers.CharField(source='nguoi_nhap.name', read_only=True)
 
@@ -288,4 +309,14 @@ class SampleTakeReportSerializer(ProductColorValidationMixin, serializers.ModelS
             'receive_logs'
         ]
         read_only_fields = ['nguoi_nhap', 'so_luong_nhan_lai', 'created_at', 'updated_at']
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        if self.instance is not None:
+            so_luong_lay = attrs.get('so_luong_lay', self.instance.so_luong_lay)
+            if so_luong_lay < self.instance.so_luong_nhan_lai:
+                raise serializers.ValidationError({
+                    'so_luong_lay': f'Số lượng lấy không thể nhỏ hơn số lượng đã nhận lại ({self.instance.so_luong_nhan_lai}).'
+                })
+        return attrs
 

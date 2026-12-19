@@ -1,3 +1,4 @@
+import math
 from rest_framework import serializers
 from Inventory.models import MaterialReceipt, MaterialIssue
 from Working.models import AppUser
@@ -6,6 +7,17 @@ class AppUserBasicSerializer(serializers.ModelSerializer):
     class Meta:
         model = AppUser
         fields = ['id', 'name', 'account']
+
+
+def _validate_inventory_quantity(don_vi, so_luong):
+    if so_luong is None:
+        raise serializers.ValidationError({"so_luong": "Số lượng phải lớn hơn 0."})
+    val = float(so_luong)
+    if not math.isfinite(val) or val <= 0:
+        raise serializers.ValidationError({"so_luong": "Số lượng phải là số hữu hạn lớn hơn 0."})
+    if don_vi == "chiếc" and not val.is_integer():
+        raise serializers.ValidationError({"so_luong": "Số lượng phải là số nguyên khi đơn vị là 'chiếc'."})
+
 
 class MaterialReceiptSerializer(serializers.ModelSerializer):
     nguoi_nhap = AppUserBasicSerializer(read_only=True)
@@ -20,14 +32,10 @@ class MaterialReceiptSerializer(serializers.ModelSerializer):
         read_only_fields = ['id', 'created_at', 'updated_at', 'nguoi_nhap']
 
     def validate(self, data):
-        # Additional backend validation for 'chiếc' unit
-        don_vi = data.get('don_vi', 'm')
-        so_luong = data.get('so_luong', 0.0)
-        
-        if don_vi == "chiếc":
-            if not float(so_luong).is_integer():
-                raise serializers.ValidationError({"so_luong": "Số lượng phải là số nguyên khi đơn vị là 'chiếc'."})
-                
+        # Fallback to instance values on PATCH and validate positive finite quantity + integer when don_vi == 'chiếc'
+        don_vi = data.get('don_vi', self.instance.don_vi if self.instance else 'm')
+        so_luong = data.get('so_luong', self.instance.so_luong if self.instance else 0.0)
+        _validate_inventory_quantity(don_vi, so_luong)
         return data
 
 class MaterialIssueSerializer(serializers.ModelSerializer):
@@ -43,12 +51,8 @@ class MaterialIssueSerializer(serializers.ModelSerializer):
         read_only_fields = ['id', 'created_at', 'updated_at', 'nguoi_xuat']
 
     def validate(self, data):
-        # Additional backend validation for 'chiếc' unit
-        don_vi = data.get('don_vi', 'm')
-        so_luong = data.get('so_luong', 0.0)
-        
-        if don_vi == "chiếc":
-            if not float(so_luong).is_integer():
-                raise serializers.ValidationError({"so_luong": "Số lượng phải là số nguyên khi đơn vị là 'chiếc'."})
-                
+        # Fallback to instance values on PATCH and validate positive finite quantity + integer when don_vi == 'chiếc'
+        don_vi = data.get('don_vi', self.instance.don_vi if self.instance else 'm')
+        so_luong = data.get('so_luong', self.instance.so_luong if self.instance else 0.0)
+        _validate_inventory_quantity(don_vi, so_luong)
         return data

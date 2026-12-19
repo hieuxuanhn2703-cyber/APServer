@@ -1,6 +1,7 @@
 import calendar
 import datetime
 from django.db.models import Sum
+from django.utils import timezone
 from Working.models import Product, ProductColor, ProcessReport
 from Accounting.models import ExportReport, PaymentReport
 
@@ -48,7 +49,7 @@ def get_dashboard_data(selected_ma_hang=""):
             "so_tien": pay.so_tien,
             "ghi_chu": pay.ghi_chu,
             "nguoi_nhap": pay.nguoi_nhap.name or pay.nguoi_nhap.account if pay.nguoi_nhap else "",
-            "created_at": pay.created_at.strftime("%d/%m/%Y %H:%M") if hasattr(pay.created_at, 'strftime') else str(pay.created_at),
+            "created_at": (timezone.localtime(pay.created_at) if timezone.is_aware(pay.created_at) else pay.created_at).strftime("%d/%m/%Y %H:%M") if hasattr(pay.created_at, 'strftime') else str(pay.created_at),
             "nguoi_nhap_id": pay.nguoi_nhap_id
         })
 

@@ -40,8 +40,6 @@ async function refreshAccessToken() {
     });
 
     if (!response.ok) {
-      tokenStorage.clearTokens();
-      window.dispatchEvent(new CustomEvent('auth:session-expired'));
       throw new ApiError('Refresh token expired or invalid', response.status);
     }
 
@@ -61,7 +59,7 @@ async function refreshAccessToken() {
   }
 }
 
-export async function apiClient(endpoint, options = {}) {
+async function _authenticatedFetch(endpoint, options = {}) {
   const {
     method = 'GET',
     headers = {},
@@ -70,11 +68,9 @@ export async function apiClient(endpoint, options = {}) {
     ...restOptions
   } = options;
 
-  // Build complete URL
   const normalizedEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
   const url = `${BASE_URL}${normalizedEndpoint}`;
 
-  // Build headers
   const requestHeaders = {
     'Accept': 'application/json',
     ...headers,
@@ -84,7 +80,6 @@ export async function apiClient(endpoint, options = {}) {
     requestHeaders['Content-Type'] = 'application/json';
   }
 
-  // Inject Authorization header unless skipAuth is true
   if (!skipAuth) {
     let token = tokenStorage.getAccessToken();
     if (!token && tokenStorage.hasRefreshToken() && !endpoint.includes('/auth/token/')) {
@@ -94,7 +89,7 @@ export async function apiClient(endpoint, options = {}) {
         }
         token = await refreshTokenPromise;
       } catch {
-        // Handled by refreshAccessToken
+        throw new ApiError('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.', 401);
       }
     }
     if (token) {
@@ -116,7 +111,6 @@ export async function apiClient(endpoint, options = {}) {
     throw new ApiError('Không thể kết nối đến máy chủ. Vui lòng kiểm tra mạng.', 0, networkError);
   }
 
-  // Handle 401 Unauthorized - Attempt token refresh if not already an auth endpoint
   if (response.status === 401 && !skipAuth && !endpoint.includes('/auth/token/')) {
     try {
       if (!refreshTokenPromise) {
@@ -124,7 +118,6 @@ export async function apiClient(endpoint, options = {}) {
       }
       const newAccessToken = await refreshTokenPromise;
 
-      // Retry original request with new token
       requestHeaders['Authorization'] = `Bearer ${newAccessToken}`;
       response = await fetch(url, {
         ...fetchOptions,
@@ -135,7 +128,10 @@ export async function apiClient(endpoint, options = {}) {
     }
   }
 
-  // Parse response
+  return response;
+}
+
+async function _parseErrorResponse(response) {
   const contentType = response.headers.get('content-type');
   let data = null;
   if (contentType && contentType.includes('application/json')) {
@@ -144,30 +140,116 @@ export async function apiClient(endpoint, options = {}) {
     data = await response.text();
   }
 
-  if (!response.ok) {
-    let errorMessage = `Yêu cầu thất bại (${response.status})`;
-    if (typeof data === 'object' && data !== null) {
-      if (data.error) {
-        errorMessage = data.error;
-      } else if (data.detail) {
-        errorMessage = data.detail;
-      } else if (data.message) {
-        errorMessage = data.message;
-      } else if (data.non_field_errors) {
-        errorMessage = Array.isArray(data.non_field_errors) ? data.non_field_errors.join(', ') : data.non_field_errors;
-      } else {
-        const fieldErrors = Object.entries(data)
-          .map(([key, val]) => `${key}: ${Array.isArray(val) ? val.join(', ') : val}`)
-          .join('; ');
-        if (fieldErrors) {
-          errorMessage = fieldErrors;
-        }
+  let errorMessage = `Yêu cầu thất bại (${response.status})`;
+  if (typeof data === 'object' && data !== null) {
+    if (data.error) {
+      errorMessage = data.error;
+    } else if (data.detail) {
+      errorMessage = data.detail;
+    } else if (data.message) {
+      errorMessage = data.message;
+    } else if (data.non_field_errors) {
+      errorMessage = Array.isArray(data.non_field_errors) ? data.non_field_errors.join(', ') : data.non_field_errors;
+    } else {
+      const fieldErrors = Object.entries(data)
+        .map(([key, val]) => `${key}: ${Array.isArray(val) ? val.join(', ') : val}`)
+        .join('; ');
+      if (fieldErrors) {
+        errorMessage = fieldErrors;
       }
     }
-    throw new ApiError(errorMessage, response.status, data);
+  }
+  return new ApiError(errorMessage, response.status, data);
+}
+
+export async function apiClient(endpoint, options = {}) {
+  const response = await _authenticatedFetch(endpoint, options);
+  if (!response.ok) {
+    throw await _parseErrorResponse(response);
+  }
+  const contentType = response.headers.get('content-type');
+  if (contentType && contentType.includes('application/json')) {
+    return response.json();
+  }
+  return response.text();
+}
+
+export async function downloadBlob(endpoint, fallbackFilename = 'export.xlsx') {
+  const response = await _authenticatedFetch(endpoint, {
+    method: 'GET',
+    headers: {
+      Accept: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/json',
+    },
+  });
+
+  if (!response.ok) {
+    throw await _parseErrorResponse(response);
   }
 
-  return data;
+  let filename = fallbackFilename;
+  const disposition = response.headers.get('content-disposition') || '';
+  const match = disposition.match(/filename\*?=(?:UTF-8''|")?([^";\n]+)"?/i);
+  if (match && match[1]) {
+    try {
+      filename = decodeURIComponent(match[1].trim());
+    } catch {
+      filename = match[1].trim();
+    }
+  }
+
+  const blob = await response.blob();
+  const objectUrl = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = objectUrl;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+}
+
+export async function fetchAllPages(initialEndpoint) {
+  const allResults = [];
+  let nextEndpoint = initialEndpoint;
+  let guard = 0;
+
+  while (nextEndpoint && guard < 100) {
+    guard += 1;
+    const res = await apiClient(nextEndpoint);
+    if (Array.isArray(res)) {
+      return res;
+    }
+    if (Array.isArray(res?.results)) {
+      allResults.push(...res.results);
+    }
+    if (res?.next) {
+      const parsed = new URL(res.next, window.location.origin);
+      nextEndpoint = parsed.pathname.replace(/^\/api\/v1/, '') + parsed.search;
+    } else {
+      nextEndpoint = null;
+    }
+  }
+
+  return allResults;
+}
+
+export function buildQueryString(params = {}) {
+  const query = new URLSearchParams();
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && value !== '') {
+      if (Array.isArray(value)) {
+        value.forEach((v) => {
+          if (v !== undefined && v !== null && String(v).trim() !== '') {
+            query.append(key, v);
+          }
+        });
+      } else {
+        query.append(key, value);
+      }
+    }
+  });
+  const str = query.toString();
+  return str ? `?${str}` : '';
 }
 
 export default apiClient;

@@ -1,4 +1,5 @@
 import React from 'react';
+import ExcelColumnFilter from '../common/ExcelColumnFilter';
 
 function formatNumber(val) {
   if (val === null || val === undefined) return '-';
@@ -7,7 +8,12 @@ function formatNumber(val) {
   return num.toLocaleString('vi-VN');
 }
 
-export function OrderTrackingTable({ data = [], isLoading = false }) {
+export function OrderTrackingTable({
+  data = [],
+  isLoading = false,
+  filterOptions = {},
+  onColumnFilterChange,
+}) {
   if (isLoading) {
     return (
       <div className="prod-loading-state">
@@ -78,10 +84,28 @@ export function OrderTrackingTable({ data = [], isLoading = false }) {
         <thead>
           <tr>
             <th rowSpan="2" className="col-freeze col-ma-hang">
-              Mã hàng
+              <span className="th-filter-wrap">
+                <span>Mã hàng</span>
+                <ExcelColumnFilter
+                  title="Mã hàng"
+                  options={filterOptions.ma_hang?.options || []}
+                  selected={filterOptions.ma_hang?.selected || []}
+                  onApply={(vals) => onColumnFilterChange && onColumnFilterChange('ma_hang', vals)}
+                  onClear={() => onColumnFilterChange && onColumnFilterChange('ma_hang', [])}
+                />
+              </span>
             </th>
             <th rowSpan="2" className="col-freeze col-mau">
-              Màu
+              <span className="th-filter-wrap">
+                <span>Màu</span>
+                <ExcelColumnFilter
+                  title="Màu"
+                  options={filterOptions.mau?.options || []}
+                  selected={filterOptions.mau?.selected || []}
+                  onApply={(vals) => onColumnFilterChange && onColumnFilterChange('mau', vals)}
+                  onClear={() => onColumnFilterChange && onColumnFilterChange('mau', [])}
+                />
+              </span>
             </th>
             <th rowSpan="2" className="col-numeric col-so-luong">
               Số lượng ĐH

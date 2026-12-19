@@ -441,7 +441,7 @@ class InventoryComprehensiveTests(TestCase):
     # 5. EDIT & DELETE PERMISSION TESTS (QUAN_LY / PREMIUM ONLY)
     # ==============================================================================
     def test_receipt_edit_and_delete_permissions(self):
-        """Chỉ PREMIUM và QUAN_LY mới có quyền sửa/xóa phiếu nhập. KHO, KE_TOAN, BASIC bị cấm (403)"""
+        """PREMIUM, QUAN_LY, KE_TOAN có quyền sửa phiếu nhập; chỉ PREMIUM và QUAN_LY có quyền xóa. KHO, BASIC bị cấm (403)"""
         # 1. KHO thử sửa -> 403
         self._login(self.kho_user)
         res_kho = self.client.get(reverse("inventory_receipt_edit", args=[self.receipt1.id]))
@@ -450,10 +450,17 @@ class InventoryComprehensiveTests(TestCase):
         res_kho_del = self.client.post(reverse("inventory_receipt_delete", args=[self.receipt1.id]))
         self.assertEqual(res_kho_del.status_code, 403)
 
-        # 2. KE_TOAN thử sửa -> 403
+        # 2. KE_TOAN sửa được (200), nhưng xóa bị cấm (403)
         self._login(self.ketoan_user)
         res_kt = self.client.get(reverse("inventory_receipt_edit", args=[self.receipt1.id]))
-        self.assertEqual(res_kt.status_code, 403)
+        self.assertEqual(res_kt.status_code, 200)
+        res_kt_del = self.client.post(reverse("inventory_receipt_delete", args=[self.receipt1.id]))
+        self.assertEqual(res_kt_del.status_code, 403)
+
+        # 2b. BASIC thử sửa -> 403
+        self._login(self.basic_user)
+        res_basic = self.client.get(reverse("inventory_receipt_edit", args=[self.receipt1.id]))
+        self.assertEqual(res_basic.status_code, 403)
 
         # 3. QUAN_LY sửa thành công -> 200 / 302
         self._login(self.quanly_user)

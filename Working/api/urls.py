@@ -16,7 +16,13 @@ from Working.api.views import (
     DashboardProcessAPIView,
     DashboardKcsAPIView,
     DashboardFinishingAPIView,
-    DashboardTrackingAPIView
+    DashboardTrackingAPIView,
+    DashboardTrackingFilterOptionsAPIView,
+    TrackingExportExcelAPIView,
+    CutExportExcelAPIView,
+    ProcessExportExcelAPIView,
+    KcsExportExcelAPIView,
+    FinishingExportExcelAPIView,
 )
 
 router = DefaultRouter()
@@ -39,4 +45,10 @@ urlpatterns = [
     path('dashboards/kcs/', DashboardKcsAPIView.as_view(), name='dashboard-kcs'),
     path('dashboards/finishing/', DashboardFinishingAPIView.as_view(), name='dashboard-finishing'),
     path('dashboards/tracking/', DashboardTrackingAPIView.as_view(), name='dashboard-tracking'),
+    path('dashboards/tracking/filter-options/', DashboardTrackingFilterOptionsAPIView.as_view(), name='dashboard-tracking-filter-options'),
+    path('exports/tracking/', TrackingExportExcelAPIView.as_view(), name='export-tracking-excel'),
+    path('exports/cut/', CutExportExcelAPIView.as_view(), name='export-cut-excel'),
+    path('exports/process/', ProcessExportExcelAPIView.as_view(), name='export-process-excel'),
+    path('exports/kcs/', KcsExportExcelAPIView.as_view(), name='export-kcs-excel'),
+    path('exports/finishing/', FinishingExportExcelAPIView.as_view(), name='export-finishing-excel'),
 ]

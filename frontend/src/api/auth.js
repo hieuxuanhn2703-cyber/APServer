@@ -41,6 +41,28 @@ export const authApi = {
       method: 'GET',
     });
   },
+
+  /**
+   * Change password for current authenticated AppUser
+   * @param {Object} payload - { old_password, new_password, confirm_password }
+   */
+  changePassword: async ({ old_password, new_password, confirm_password }) => {
+    return apiClient('/auth/change-password/', {
+      method: 'POST',
+      body: { old_password, new_password, confirm_password },
+    });
+  },
+  /**
+   * Register a new AppUser account (pending admin approval)
+   * @param {Object} payload - { name, account, password, confirm_password, role }
+   */
+  register: async ({ name, account, password, confirm_password, role }) => {
+    return apiClient('/auth/register/', {
+      method: 'POST',
+      body: { name, account, password, confirm_password, role },
+      skipAuth: true,
+    });
+  },
 };
 
 export default authApi;

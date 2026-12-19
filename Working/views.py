@@ -3,34 +3,16 @@ from django.urls import reverse
 from django.http import HttpResponse
 import openpyxl
 from django.core.exceptions import PermissionDenied
+from django.db import transaction
 from django.db.models import Sum, F
+from django.utils.http import url_has_allowed_host_and_scheme
 
 from .models import ProcessReport, AppUser, Product, ProductColor, ProductSize, CutReport, FinishingReport, KcsReport, DefectReturnReport, SampleTakeReport, DefectReceiveLog, SampleReceiveLog
 from .forms import ProcessForm, load_config, CutForm, FinishingForm, KcsForm, DefectReturnForm, SampleTakeForm
+from .services import parse_date_range
 import datetime
 from collections import defaultdict
 from django.utils import timezone
-
-def parse_date_range(start_date_str, end_date_str):
-    """
-    Chuyển đổi chuỗi YYYY-MM-DD sang (start_datetime, end_datetime) có timezone
-    để lọc chính xác theo ngày và giờ mà không phụ thuộc CONVERT_TZ của MySQL.
-    """
-    start_dt = None
-    end_dt = None
-    if start_date_str:
-        try:
-            d = datetime.date.fromisoformat(start_date_str)
-            start_dt = timezone.make_aware(datetime.datetime.combine(d, datetime.time.min))
-        except (ValueError, TypeError):
-            pass
-    if end_date_str:
-        try:
-            d = datetime.date.fromisoformat(end_date_str)
-            end_dt = timezone.make_aware(datetime.datetime.combine(d, datetime.time.max))
-        except (ValueError, TypeError):
-            pass
-    return start_dt, end_dt
 
 
 def format_datetime(dt):
@@ -316,7 +298,7 @@ def register_view(request):
             error = "Mật khẩu nhập lại không khớp."
         elif AppUser.objects.filter(account=account).exists():
             error = "Tài khoản này đã tồn tại, vui lòng chọn tên khác."
-        elif role not in ["BASIC", "HOAN_THIEN", "KCS", "NHA_CAT", "KHO", "QUAN_LY"]:
+        elif role not in ["BASIC", "HOAN_THIEN", "KCS", "NHA_CAT", "KHO", "KE_TOAN", "QUAN_LY"]:
             error = "Bộ phận không hợp lệ."
         else:
             AppUser.objects.create(
@@ -747,7 +729,7 @@ def edit_view(request, row_id):
             report.nhap_hoan_thien = data.get("nhap_hoan_thien") or 0
             report.save()
             next_url = request.GET.get("next")
-            if next_url:
+            if next_url and url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
                 return redirect(next_url)
             if current_user.role in ["PREMIUM", "QUAN_LY"]:
                 return redirect("dashboard_prod")
@@ -1056,7 +1038,7 @@ def finishing_edit_view(request, row_id):
             report.treo_dong_thung = data.get("treo_dong_thung") or 0
             report.save()
             next_url = request.GET.get("next")
-            if next_url:
+            if next_url and url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
                 return redirect(next_url)
             if current_user.role in ["PREMIUM", "QUAN_LY"]:
                 return redirect("dashboard_finishing")
@@ -1147,6 +1129,8 @@ def finishing_export_excel_view(request):
     end_date = request.GET.get('end_date')
     start_dt, end_dt = parse_date_range(start_date, end_date)
     qs = FinishingReport.objects.select_related('nguoi_nhap').all().order_by("-created_at")
+    if current_user.role == 'HOAN_THIEN':
+        qs = qs.filter(nguoi_nhap=current_user)
     if start_dt:
         qs = qs.filter(created_at__gte=start_dt)
     if end_dt:
@@ -1861,7 +1845,7 @@ def kcs_edit_view(request, row_id):
             report.tong_dat = data.get("tong_dat") or 0
             report.save()
             next_url = request.GET.get("next")
-            if next_url:
+            if next_url and url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
                 return redirect(next_url)
             if current_user.role in ["PREMIUM", "QUAN_LY"]:
                 return redirect("dashboard_kcs")
@@ -1954,6 +1938,8 @@ def kcs_export_excel_view(request):
     end_date = request.GET.get('end_date')
     start_dt, end_dt = parse_date_range(start_date, end_date)
     qs = KcsReport.objects.select_related('nguoi_nhap').all().order_by("-created_at")
+    if current_user.role == 'KCS':
+        qs = qs.filter(nguoi_nhap=current_user)
     if start_dt:
         qs = qs.filter(created_at__gte=start_dt)
     if end_dt:
@@ -2104,7 +2090,7 @@ def cut_edit_view(request, row_id):
             report.cat_bong = data.get("cat_bong") or 0
             report.save()
             next_url = request.GET.get("next")
-            if next_url:
+            if next_url and url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
                 return redirect(next_url)
             if current_user.role in ["PREMIUM", "QUAN_LY"]:
                 return redirect("dashboard_cut")
@@ -2195,6 +2181,8 @@ def cut_export_excel_view(request):
     end_date = request.GET.get('end_date')
     start_dt, end_dt = parse_date_range(start_date, end_date)
     qs = CutReport.objects.select_related('nguoi_nhap').all().order_by("-created_at")
+    if current_user.role == 'NHA_CAT':
+        qs = qs.filter(nguoi_nhap=current_user)
     if start_dt:
         qs = qs.filter(created_at__gte=start_dt)
     if end_dt:
@@ -2320,14 +2308,13 @@ def defect_receive_back_view(request, row_id):
     show_all = request.GET.get("show_all") == "1" or request.POST.get("show_all") == "1"
 
     if request.method == "POST":
-        report = get_object_or_404(DefectReturnReport, id=row_id)
         try:
             nhan_lai = int(request.POST.get("so_luong_nhan_lai", 0))
         except (ValueError, TypeError):
             nhan_lai = 0
         ngay_nhan_str = request.POST.get("ngay_nhan")
         ghi_chu = request.POST.get("ghi_chu", "").strip()
-        
+
         ngay_nhan = datetime.date.today()
         if ngay_nhan_str:
             try:
@@ -2336,20 +2323,20 @@ def defect_receive_back_view(request, row_id):
                 pass
 
         if nhan_lai > 0:
-            so_treo = report.so_luong_tra - report.so_luong_nhan_lai
-            if nhan_lai > so_treo:
-                nhan_lai = so_treo
-            
-            DefectReceiveLog.objects.create(
-                report=report,
-                ngay_nhan=ngay_nhan,
-                so_luong=nhan_lai,
-                nguoi_nhap=user,
-                ghi_chu=ghi_chu
-            )
-            
-            report.so_luong_nhan_lai += nhan_lai
-            report.save()
+            with transaction.atomic():
+                report = get_object_or_404(DefectReturnReport.objects.select_for_update(), id=row_id)
+                so_treo = max(0, report.so_luong_tra - report.so_luong_nhan_lai)
+                if so_treo > 0:
+                    actual_nhan = min(nhan_lai, so_treo)
+                    DefectReceiveLog.objects.create(
+                        report=report,
+                        ngay_nhan=ngay_nhan,
+                        so_luong=actual_nhan,
+                        nguoi_nhap=user,
+                        ghi_chu=ghi_chu
+                    )
+                    report.so_luong_nhan_lai += actual_nhan
+                    report.save(update_fields=["so_luong_nhan_lai", "updated_at"])
             
     redirect_url = reverse("finishing_ngoai_le") + f"?tab=tab-tra-hang{'&show_all=1' if show_all else ''}"
     return redirect(redirect_url)
@@ -2364,14 +2351,13 @@ def sample_receive_back_view(request, row_id):
     show_all = request.GET.get("show_all") == "1" or request.POST.get("show_all") == "1"
 
     if request.method == "POST":
-        report = get_object_or_404(SampleTakeReport, id=row_id)
         try:
             nhan_lai = int(request.POST.get("so_luong_nhan_lai", 0))
         except (ValueError, TypeError):
             nhan_lai = 0
         ngay_nhan_str = request.POST.get("ngay_nhan")
         ghi_chu = request.POST.get("ghi_chu", "").strip()
-        
+
         ngay_nhan = datetime.date.today()
         if ngay_nhan_str:
             try:
@@ -2380,20 +2366,20 @@ def sample_receive_back_view(request, row_id):
                 pass
 
         if nhan_lai > 0:
-            so_treo = report.so_luong_lay - report.so_luong_nhan_lai
-            if nhan_lai > so_treo:
-                nhan_lai = so_treo
-            
-            SampleReceiveLog.objects.create(
-                report=report,
-                ngay_nhan=ngay_nhan,
-                so_luong=nhan_lai,
-                nguoi_nhap=user,
-                ghi_chu=ghi_chu
-            )
-            
-            report.so_luong_nhan_lai += nhan_lai
-            report.save()
+            with transaction.atomic():
+                report = get_object_or_404(SampleTakeReport.objects.select_for_update(), id=row_id)
+                so_treo = max(0, report.so_luong_lay - report.so_luong_nhan_lai)
+                if so_treo > 0:
+                    actual_nhan = min(nhan_lai, so_treo)
+                    SampleReceiveLog.objects.create(
+                        report=report,
+                        ngay_nhan=ngay_nhan,
+                        so_luong=actual_nhan,
+                        nguoi_nhap=user,
+                        ghi_chu=ghi_chu
+                    )
+                    report.so_luong_nhan_lai += actual_nhan
+                    report.save(update_fields=["so_luong_nhan_lai", "updated_at"])
             
     redirect_url = reverse("finishing_ngoai_le") + f"?tab=tab-lay-mau{'&show_all=1' if show_all else ''}"
     return redirect(redirect_url)

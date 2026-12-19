@@ -71,7 +71,10 @@ export function WorkerNumberInput({
           onChange(name, 0);
         }
       } else {
-        const parsed = Math.max(min, parseInt(el.value, 10));
+        let parsed = Math.max(min, parseInt(el.value, 10));
+        if (max !== undefined && max !== null) {
+          parsed = Math.min(max, parsed);
+        }
         el.value = String(parsed);
         setDisplayValue(String(parsed));
         if (typeof onChange === 'function') {
@@ -96,7 +99,7 @@ export function WorkerNumberInput({
       el.removeEventListener('blur', onBlur);
       el.removeEventListener('touchstart', onTouch);
     };
-  }, [name, onChange, min]);
+  }, [name, onChange, min, max]);
 
   const handleChange = (e) => {
     const raw = e.target.value;

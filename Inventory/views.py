@@ -4,6 +4,8 @@ from django.urls import reverse
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db.models import Sum, Q
+from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.http import require_POST
 from .models import MaterialReceipt, MaterialIssue
 from .forms import MaterialReceiptForm, MaterialIssueForm
 from Working.models import AppUser
@@ -314,7 +316,7 @@ def receipt_web_view(request):
     Biểu Mẫu Ghi Nhận Nhập Kho
     """
     user = get_current_user(request)
-    if not is_authorized(user):
+    if not user or user.role not in ["KHO", "QUAN_LY"]:
         raise PermissionDenied("Bạn không có quyền truy cập trang này.")
 
     success = False
@@ -342,7 +344,7 @@ def receipt_web_view(request):
 
 def quick_issue_view(request):
     user = get_current_user(request)
-    if not is_authorized(user):
+    if not user or user.role not in ["KHO", "QUAN_LY"]:
         raise PermissionDenied("Bạn không có quyền thực hiện thao tác này.")
 
     if request.method == "POST":
@@ -389,8 +391,10 @@ def quick_issue_view(request):
                 nguoi_xuat=user
             )
 
-        next_url = request.POST.get("next") or request.META.get('HTTP_REFERER') or reverse('inventory_summary')
-        return redirect(next_url)
+        next_url = request.POST.get("next") or request.META.get('HTTP_REFERER')
+        if next_url and url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+            return redirect(next_url)
+        return redirect('inventory_summary')
 
     return redirect('inventory_summary')
 
@@ -401,8 +405,8 @@ def quick_issue_view(request):
 
 def receipt_edit_view(request, row_id):
     user = get_current_user(request)
-    if not user or user.role not in ["PREMIUM", "QUAN_LY"]:
-        raise PermissionDenied("Chỉ quản lý mới có quyền chỉnh sửa phiếu nhập kho.")
+    if not user or user.role not in ["PREMIUM", "QUAN_LY", "KE_TOAN"]:
+        raise PermissionDenied("Chỉ quản lý, kế toán hoặc quản trị viên mới có quyền chỉnh sửa phiếu nhập kho.")
     
     report = get_object_or_404(MaterialReceipt, id=row_id)
 
@@ -421,6 +425,7 @@ def receipt_edit_view(request, row_id):
         "config": load_config(),
     })
 
+@require_POST
 def receipt_delete_view(request, row_id):
     user = get_current_user(request)
     if not user or user.role not in ["PREMIUM", "QUAN_LY"]:
@@ -437,8 +442,8 @@ def receipt_delete_view(request, row_id):
 
 def issue_edit_view(request, row_id):
     user = get_current_user(request)
-    if not user or user.role not in ["PREMIUM", "QUAN_LY"]:
-        raise PermissionDenied("Chỉ quản lý mới có quyền chỉnh sửa phiếu xuất kho.")
+    if not user or user.role not in ["PREMIUM", "QUAN_LY", "KE_TOAN"]:
+        raise PermissionDenied("Chỉ quản lý, kế toán hoặc quản trị viên mới có quyền chỉnh sửa phiếu xuất kho.")
     
     report = get_object_or_404(MaterialIssue, id=row_id)
 
@@ -457,6 +462,7 @@ def issue_edit_view(request, row_id):
         "config": load_config(),
     })
 
+@require_POST
 def issue_delete_view(request, row_id):
     user = get_current_user(request)
     if not user or user.role not in ["PREMIUM", "QUAN_LY"]:
@@ -464,5 +470,7 @@ def issue_delete_view(request, row_id):
         
     report = get_object_or_404(MaterialIssue, id=row_id)
     report.delete()
-    next_url = request.META.get('HTTP_REFERER') or reverse('inventory_issue_history')
-    return redirect(next_url)
+    next_url = request.META.get('HTTP_REFERER')
+    if next_url and url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+        return redirect(next_url)
+    return redirect('inventory_issue_history')

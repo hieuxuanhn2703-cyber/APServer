@@ -2,14 +2,14 @@
 
 ## Current Implementation
 - **Templating**: Django Templates (e.g., `list.html`, `dashboard_kcs.html`).
-- **Styling**: Vanilla CSS stored in `Working/static/working/css/` (e.g., `premium.css`, `list.css`).
+- **Styling**: Vanilla CSS stored in `Working/static/working/css/` (`premium.css`).
 - **Interactivity**: Vanilla JS (`cascade_select.js` for dynamic dropdowns, `excel_filter.js` for table filtering).
 
-## Target Implementation (React)
-**Status**: Phase 4B Implemented (Complete Auth Flow & Production-Ready Application Shell).
+## React SPA Implementation (Active)
+**Status**: **IMPLEMENTED** (22 migrated feature routes across all 8 roles — Phases 4B through 5E).
 
 - **Location**: `frontend/`
-- **Build Tool**: Vite (`vite v5.4.11`)
+- **Build Tool**: Vite (`vite v5.4.21`)
 - **Language**: JavaScript (React 18 + JSX)
 - **Styling**: Vanilla CSS (`src/index.css`) directly porting design tokens from `Working/static/working/css/premium.css`.
 - **API Client**: Centralized `fetch` wrapper in `src/api/client.js` with auto-JWT injection and 401 refresh mechanism.

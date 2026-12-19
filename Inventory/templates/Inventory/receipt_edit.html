@@ -26,6 +26,7 @@
                     </div>
                 </div>
                 <div class="header-right" style="display:flex; align-items:center; gap:8px;">
+                    {% if user.role != 'PREMIUM' and user.role != 'QUAN_LY' %}
                     <a href="{% url 'logout' %}" class="btn-entry-list" style="min-height: 34px; padding: 4px 10px; font-size: 0.82rem; color: #dc2626; border-color: #fca5a5; background: #fef2f2; text-decoration: none; display: inline-flex; align-items: center; gap: 5px;" title="Đăng xuất">
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
@@ -34,6 +35,7 @@
                         </svg>
                         Đăng xuất
                     </a>
+                    {% endif %}
                     <div class="header-status-pill">
                         <span class="status-dot"></span>
                         <span>Trực tuyến</span>

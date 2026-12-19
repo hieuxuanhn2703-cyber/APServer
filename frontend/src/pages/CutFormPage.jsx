@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import useWorkerForm from '../hooks/useWorkerForm';
 import {
@@ -11,6 +12,7 @@ import {
   FormSuccessCard,
 } from '../components/worker';
 import { createCutReport } from '../api/working';
+import { getLocalTodayISO } from '../utils/date';
 
 export function CutFormPage() {
   const { user } = useAuth();
@@ -18,7 +20,7 @@ export function CutFormPage() {
 
   const form = useWorkerForm({
     initialValues: {
-      ngay_lam_viec: new Date().toISOString().split('T')[0],
+      ngay_lam_viec: getLocalTodayISO(),
       ma_hang: '',
       mau: '',
       size: 'M',
@@ -163,6 +165,8 @@ export function CutFormPage() {
             message={`Đã ghi nhận dữ liệu thành công cho mã hàng ${successInfo?.ma_hang} (${successInfo?.mau})!`}
             onContinue={handleReset}
             continueLabel="Nhập tiếp phiếu mới"
+            secondaryLabel="Xem Danh Sách Đã Nhập"
+            secondaryTo="/working/to-cat/danh-sach"
           />
         )}
 
@@ -273,6 +277,9 @@ export function CutFormPage() {
             >
               Làm mới biểu mẫu
             </button>
+            <Link to="/working/to-cat/danh-sach" className="btn-entry-list">
+              Xem Danh Sách Đã Nhập
+            </Link>
           </div>
         </form>
       </WorkerFormShell>

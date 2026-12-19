@@ -457,11 +457,26 @@
 }
 
 .prod-table th.col-freeze {
+  background: #1e40af;
+  color: #ffffff;
   z-index: 20;
 }
 
 .prod-table .col-ma-hang {
   min-width: 110px;
+}
+
+.prod-table.tracking-table .col-freeze.col-ma-hang {
+  width: 120px;
+  min-width: 120px;
+  max-width: 120px;
+  left: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.prod-table.tracking-table .col-freeze.col-mau {
+  left: 120px;
 }
 
 .prod-table .col-mau {

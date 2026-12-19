@@ -1,4 +1,5 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
 
 /**
  * Success message card for Worker Data Entry.
@@ -8,12 +9,16 @@ import React from 'react';
  * @param {string} [props.message="Đã lưu dữ liệu thành công!"]
  * @param {Function} [props.onContinue] - Handler to reset and enter next record
  * @param {string} [props.continueLabel="Tiếp tục nhập liệu"]
+ * @param {string} [props.secondaryLabel] - Optional secondary link label
+ * @param {string} [props.secondaryTo] - Optional secondary route path
  * @param {React.ReactNode} [props.extraActions] - Optional extra action buttons (e.g. view list link)
  */
 export function FormSuccessCard({
   message = 'Đã lưu dữ liệu thành công!',
   onContinue = null,
   continueLabel = 'Tiếp tục nhập liệu mới',
+  secondaryLabel = null,
+  secondaryTo = null,
   extraActions = null,
 }) {
   return (
@@ -39,6 +44,11 @@ export function FormSuccessCard({
             </svg>
             {continueLabel}
           </button>
+        )}
+        {secondaryTo && secondaryLabel && (
+          <Link to={secondaryTo} className="btn-entry-list" style={{ minHeight: '40px' }}>
+            {secondaryLabel}
+          </Link>
         )}
         {extraActions}
       </div>

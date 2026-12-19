@@ -6,6 +6,7 @@ from Accounting.api.views import (
     PaymentReportViewSet,
     AccountingDashboardAPIView,
     TeamRevenueAPIView,
+    AccountingDashboardExportExcelAPIView,
 )
 
 router = DefaultRouter()
@@ -14,6 +15,7 @@ router.register(r'exports', ExportReportViewSet, basename='api-export')
 router.register(r'payments', PaymentReportViewSet, basename='api-payment')
 
 urlpatterns = [
+    path('exports/dashboard-excel/', AccountingDashboardExportExcelAPIView.as_view(), name='api-accounting-export-excel'),
     path('', include(router.urls)),
     path('dashboard/', AccountingDashboardAPIView.as_view(), name='api-accounting-dashboard'),
     path('team-revenue/', TeamRevenueAPIView.as_view(), name='api-team-revenue'),

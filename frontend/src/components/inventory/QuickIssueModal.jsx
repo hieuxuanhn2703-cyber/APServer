@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { createMaterialIssue } from '../../api/inventory';
+import { getLocalTodayISO } from '../../utils/date';
 
 function formatQty(val, donVi) {
   const num = parseFloat(val) || 0;
@@ -23,18 +24,20 @@ export function QuickIssueModal({
   const [soLuong, setSoLuong] = useState('');
   const [nguoiNhan, setNguoiNhan] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const isSubmittingRef = useRef(false);
   const [errorMessage, setErrorMessage] = useState('');
 
   // Initialize form values whenever a new item is selected
   useEffect(() => {
     if (isOpen && item) {
-      const today = new Date().toISOString().split('T')[0];
+      const today = getLocalTodayISO();
       setNgayXuat(today);
       setSoLuongKien(0);
       setSoLuong('');
       setNguoiNhan('');
       setErrorMessage('');
       setIsSubmitting(false);
+      isSubmittingRef.current = false;
     }
   }, [isOpen, item]);
 
@@ -59,12 +62,17 @@ export function QuickIssueModal({
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (isSubmitting) return;
+    if (isSubmittingRef.current || isSubmitting) return;
 
     setErrorMessage('');
 
-    const kienNum = parseInt(soLuongKien, 10) || 0;
-    const qtyNum = parseFloat(soLuong) || 0;
+    const rawKien = soLuongKien === '' || soLuongKien === null || soLuongKien === undefined ? 0 : Number(soLuongKien);
+    if (!Number.isFinite(rawKien) || !Number.isInteger(rawKien)) {
+      setErrorMessage('Số lượng kiện phải là số nguyên hợp lệ.');
+      return;
+    }
+    const kienNum = rawKien;
+    const qtyNum = Number(soLuong || 0);
     const recipient = (nguoiNhan || '').trim();
 
     if (!recipient) {
@@ -72,7 +80,7 @@ export function QuickIssueModal({
       return;
     }
 
-    if (kienNum < 0 || qtyNum < 0) {
+    if (!Number.isFinite(qtyNum) || kienNum < 0 || qtyNum < 0) {
       setErrorMessage('Số lượng xuất không được là số âm.');
       return;
     }
@@ -82,11 +90,22 @@ export function QuickIssueModal({
       return;
     }
 
+    if (kienNum > maxKien) {
+      setErrorMessage(`Số lượng kiện xuất (${kienNum}) vượt quá tồn kho (${maxKien}).`);
+      return;
+    }
+
+    if (qtyNum > maxSoLuong) {
+      setErrorMessage(`Số lượng xuất (${qtyNum}) vượt quá tồn kho (${maxSoLuong}).`);
+      return;
+    }
+
     if (isChiec && !Number.isInteger(qtyNum)) {
       setErrorMessage("Số lượng xuất phải là số nguyên khi đơn vị là 'chiếc'.");
       return;
     }
 
+    isSubmittingRef.current = true;
     setIsSubmitting(true);
     try {
       await createMaterialIssue({
@@ -94,7 +113,7 @@ export function QuickIssueModal({
         mau: item.mau,
         ten_vat_tu: item.ten_vat_tu,
         don_vi: donVi,
-        ngay_xuat: ngayXuat || new Date().toISOString().split('T')[0],
+        ngay_xuat: ngayXuat || getLocalTodayISO(),
         so_luong_kien: kienNum,
         so_luong: qtyNum,
         nguoi_nhan: recipient,
@@ -107,6 +126,7 @@ export function QuickIssueModal({
     } catch (err) {
       setErrorMessage(err.message || 'Không thể tạo phiếu xuất kho. Vui lòng thử lại.');
     } finally {
+      isSubmittingRef.current = false;
       setIsSubmitting(false);
     }
   };

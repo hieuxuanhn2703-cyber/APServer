@@ -1,14 +1,16 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
 
 export function InventoryFilterBar({
   options = { maHangList: [], mauList: [], tenVatTuList: [], donViList: [] },
   filters = { ma_hang: '', mau: '', ten_vat_tu: '', don_vi: '' },
+  hasExtraFilters = false,
   onFilterChange,
   onClearFilters,
   canCreateReceipt = true,
 }) {
   const hasActiveFilter = Boolean(
-    filters.ma_hang || filters.mau || filters.ten_vat_tu || filters.don_vi
+    hasExtraFilters || filters.ma_hang || filters.mau || filters.ten_vat_tu || filters.don_vi
   );
 
   return (
@@ -122,11 +124,11 @@ export function InventoryFilterBar({
           </button>
         )}
 
-        {/* Quick action links to legacy views */}
+        {/* Quick action links to React Inventory sub-pages */}
         <div className="inventory-legacy-links">
           {canCreateReceipt && (
-            <a
-              href="/kho/nhap/"
+            <Link
+              to="/inventory/nhap"
               className="btn-inv-link btn-inv-green"
               title="Mở biểu mẫu ghi nhận nhập kho"
             >
@@ -145,11 +147,11 @@ export function InventoryFilterBar({
                 <line x1="5" y1="12" x2="19" y2="12" />
               </svg>
               Ghi Nhận Nhập Kho
-            </a>
+            </Link>
           )}
 
-          <a
-            href="/kho/lich-su-nhap/"
+          <Link
+            to="/inventory/lich-su-nhap"
             className="btn-inv-link btn-inv-emerald"
             title="Xem danh sách lịch sử các phiếu nhập kho"
           >
@@ -168,10 +170,10 @@ export function InventoryFilterBar({
               <polyline points="14 2 14 8 20 8" />
             </svg>
             Lịch Sử Nhập
-          </a>
+          </Link>
 
-          <a
-            href="/kho/lich-su-xuat/"
+          <Link
+            to="/inventory/lich-su-xuat"
             className="btn-inv-link btn-inv-purple"
             title="Xem danh sách lịch sử các phiếu xuất kho"
           >
@@ -190,7 +192,7 @@ export function InventoryFilterBar({
               <polyline points="12 6 12 12 16 14" />
             </svg>
             Lịch Sử Xuất
-          </a>
+          </Link>
         </div>
       </div>
     </div>

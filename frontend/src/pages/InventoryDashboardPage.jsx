@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { useRoles } from '../hooks/useRoles';
-import { getInventorySummary } from '../api/inventory';
+import { getInventorySummary, getInventorySummaryFilterOptions } from '../api/inventory';
 import InventoryFilterBar from '../components/inventory/InventoryFilterBar';
 import InventorySummaryTable from '../components/inventory/InventorySummaryTable';
 import QuickIssueModal from '../components/inventory/QuickIssueModal';
@@ -13,14 +13,19 @@ export function InventoryDashboardPage() {
   const { hasAnyRole } = useRoles();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  // URL State for filters
-  const selectedMaHang = searchParams.get('ma_hang') || '';
-  const selectedMau = searchParams.get('mau') || '';
-  const selectedTenVatTu = searchParams.get('ten_vat_tu') || '';
-  const selectedDonVi = searchParams.get('don_vi') || '';
+  // URL State for filters (multi-select arrays)
+  const selectedMaHangs = useMemo(() => searchParams.getAll('ma_hang').filter(Boolean), [searchParams]);
+  const selectedMaus = useMemo(() => searchParams.getAll('mau').filter(Boolean), [searchParams]);
+  const selectedTenVatTus = useMemo(() => searchParams.getAll('ten_vat_tu').filter(Boolean), [searchParams]);
+  const selectedDonVis = useMemo(() => searchParams.getAll('don_vi').filter(Boolean), [searchParams]);
+  const selectedMaHang = selectedMaHangs.length === 1 ? selectedMaHangs[0] : '';
+  const selectedMau = selectedMaus.length === 1 ? selectedMaus[0] : '';
+  const selectedTenVatTu = selectedTenVatTus.length === 1 ? selectedTenVatTus[0] : '';
+  const selectedDonVi = selectedDonVis.length === 1 ? selectedDonVis[0] : '';
 
   // Local state
   const [rows, setRows] = useState([]);
+  const [filterOptions, setFilterOptions] = useState({});
   const [allOptions, setAllOptions] = useState({
     maHangList: [],
     mauList: [],
@@ -37,6 +42,7 @@ export function InventoryDashboardPage() {
   // Authorization check: KHO, PREMIUM, QUAN_LY, KE_TOAN
   const isAuthorized = hasAnyRole(['KHO', 'PREMIUM', 'QUAN_LY', 'KE_TOAN']);
   const canCreateReceipt = hasAnyRole(['KHO', 'QUAN_LY']);
+  const canIssue = hasAnyRole(['KHO', 'QUAN_LY']);
 
   // Helper to extract unique sorted options from a dataset
   const extractOptions = (data) => {
@@ -95,14 +101,18 @@ export function InventoryDashboardPage() {
         setPermissionDenied(false);
 
         const filterPayload = {};
-        if (selectedMaHang) filterPayload.ma_hang = selectedMaHang;
-        if (selectedMau) filterPayload.mau = selectedMau;
-        if (selectedTenVatTu) filterPayload.ten_vat_tu = selectedTenVatTu;
-        if (selectedDonVi) filterPayload.don_vi = selectedDonVi;
+        if (selectedMaHangs.length > 0) filterPayload.ma_hang = selectedMaHangs;
+        if (selectedMaus.length > 0) filterPayload.mau = selectedMaus;
+        if (selectedTenVatTus.length > 0) filterPayload.ten_vat_tu = selectedTenVatTus;
+        if (selectedDonVis.length > 0) filterPayload.don_vi = selectedDonVis;
 
-        const data = await getInventorySummary(filterPayload);
+        const [data, optsRes] = await Promise.all([
+          getInventorySummary(filterPayload),
+          getInventorySummaryFilterOptions(filterPayload),
+        ]);
         const safeRows = Array.isArray(data) ? data : [];
         setRows(safeRows);
+        setFilterOptions(optsRes?.columns || {});
 
         // Fallback: if options are still empty, populate from current rows
         setAllOptions((prev) => {
@@ -134,7 +144,7 @@ export function InventoryDashboardPage() {
         if (showLoading) setIsLoading(false);
       }
     },
-    [isAuthorized, selectedMaHang, selectedMau, selectedTenVatTu, selectedDonVi]
+    [isAuthorized, selectedMaHangs, selectedMaus, selectedTenVatTus, selectedDonVis]
   );
 
   // Fetch whenever filters change
@@ -142,16 +152,32 @@ export function InventoryDashboardPage() {
     fetchSummary(true);
   }, [fetchSummary]);
 
-  // Filter change handler
+  // Filter change handler (top select)
   const handleFilterChange = (key, value) => {
     const newParams = new URLSearchParams(searchParams);
+    newParams.delete(key);
     if (value) {
       newParams.set(key, value);
-    } else {
-      newParams.delete(key);
     }
     setSearchParams(newParams);
   };
+
+  // Multi-select column header filter handler
+  const handleColumnFilterChange = useCallback(
+    (colKey, values) => {
+      setSearchParams((prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete(colKey);
+        if (Array.isArray(values)) {
+          values.forEach((v) => {
+            if (v) next.append(colKey, v);
+          });
+        }
+        return next;
+      });
+    },
+    [setSearchParams]
+  );
 
   // Clear all filters handler
   const handleClearFilters = () => {
@@ -248,6 +274,12 @@ export function InventoryDashboardPage() {
         <InventoryFilterBar
           options={allOptions}
           filters={currentFilters}
+          hasExtraFilters={
+            selectedMaHangs.length > 1 ||
+            selectedMaus.length > 1 ||
+            selectedTenVatTus.length > 1 ||
+            selectedDonVis.length > 1
+          }
           onFilterChange={handleFilterChange}
           onClearFilters={handleClearFilters}
           canCreateReceipt={canCreateReceipt}
@@ -264,18 +296,23 @@ export function InventoryDashboardPage() {
         ) : (
           <InventorySummaryTable
             rows={rows}
+            canIssue={canIssue}
             onOpenIssue={(item) => setActiveIssueItem(item)}
+            filterOptions={filterOptions}
+            onColumnFilterChange={handleColumnFilterChange}
           />
         )}
       </div>
 
       {/* Quick Issue Modal */}
-      <QuickIssueModal
-        isOpen={Boolean(activeIssueItem)}
-        item={activeIssueItem}
-        onClose={() => setActiveIssueItem(null)}
-        onIssueSuccess={() => fetchSummary(false)}
-      />
+      {canIssue && (
+        <QuickIssueModal
+          isOpen={Boolean(activeIssueItem)}
+          item={activeIssueItem}
+          onClose={() => setActiveIssueItem(null)}
+          onIssueSuccess={() => fetchSummary(false)}
+        />
+      )}
     </div>
   );
 }

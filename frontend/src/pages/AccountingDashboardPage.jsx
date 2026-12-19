@@ -1,8 +1,12 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { useRoles } from '../hooks/useRoles';
-import { getAccountingDashboard, getProductOptions } from '../api/accounting';
+import {
+  getAccountingDashboard,
+  getProductOptions,
+  exportAccountingDashboardExcel,
+} from '../api/accounting';
 import AccountingKPICards from '../components/accounting/AccountingKPICards';
 import AccountingProductFilter from '../components/accounting/AccountingProductFilter';
 import AccountingSummaryTable from '../components/accounting/AccountingSummaryTable';
@@ -25,14 +29,16 @@ export function AccountingDashboardPage() {
   });
   const [products, setProducts] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [isExporting, setIsExporting] = useState(false);
+  const isExportingRef = useRef(false);
   const [error, setError] = useState(null);
   const [permissionDenied, setPermissionDenied] = useState(false);
 
   // Active row for payment modal
   const [activePaymentRow, setActivePaymentRow] = useState(null);
 
-  // Role check: Only PREMIUM, QUAN_LY, KE_TOAN are permitted
-  const isPermitted = hasAnyRole(['PREMIUM', 'QUAN_LY', 'KE_TOAN']);
+  // Role check: Only PREMIUM and KE_TOAN are permitted (matches Accounting/views.py)
+  const isPermitted = hasAnyRole(['PREMIUM', 'KE_TOAN']);
 
   // Fetch product list for the filter (once on mount)
   useEffect(() => {
@@ -114,6 +120,21 @@ export function AccountingDashboardPage() {
     return Array.from(set).map((name) => ({ id: name, name }));
   }, [products, dashboardData.rows]);
 
+  const handleExportExcel = async () => {
+    if (isExportingRef.current || isExporting) return;
+    isExportingRef.current = true;
+    setIsExporting(true);
+    setError(null);
+    try {
+      await exportAccountingDashboardExcel();
+    } catch (err) {
+      setError(err?.message || 'Không thể xuất file Excel Kế toán.');
+    } finally {
+      isExportingRef.current = false;
+      setIsExporting(false);
+    }
+  };
+
   // Payments list for active modal
   const activePaymentsList = useMemo(() => {
     if (!activePaymentRow) return [];
@@ -139,8 +160,8 @@ export function AccountingDashboardPage() {
             <b>{user?.role}</b>) không có quyền truy cập vào phân hệ <b>Kế Toán & Doanh Thu</b>.
           </p>
           <p style={{ fontSize: '0.84rem', marginTop: '8px', color: '#b45309' }}>
-            Vui lòng liên hệ Quản trị viên nếu bạn cần phân quyền vai trò <b>KE_TOAN</b>,{' '}
-            <b>QUAN_LY</b> hoặc <b>PREMIUM</b>.
+            Vui lòng liên hệ Quản trị viên nếu bạn cần phân quyền vai trò <b>KE_TOAN</b> hoặc{' '}
+            <b>PREMIUM</b>.
           </p>
         </div>
       </div>
@@ -194,6 +215,8 @@ export function AccountingDashboardPage() {
             products={filterProductOptions}
             selectedMaHang={selectedMaHang}
             onSelectMaHang={handleSelectMaHang}
+            onExportExcel={handleExportExcel}
+            isExporting={isExporting}
           />
 
           {/* Detailed Summary Table & Mobile Cards */}

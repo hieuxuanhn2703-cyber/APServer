@@ -1,22 +1,21 @@
 # API Documentation
 
-**Status**: NOT IMPLEMENTED YET.
-
-Currently, there are no REST APIs. All data exchanges occur via standard HTML form submissions and server-rendered HTML responses.
-
-## API Architecture (Foundation Phase)
-**Status**: 
-- **IMPLEMENTED**: DRF Foundation, `/api/v1/` namespace, Health Endpoint, Pagination config.
-- **NOT IMPLEMENTED YET**: Inventory API, Accounting API, Working API, React.
+**Status**: IMPLEMENTED (`DRF 3.18.0`, JWT Auth, `/api/v1/` namespace across `ProcessMonitoring/api/`, `Working/api/`, `Accounting/api/`, `Inventory/api/`).
 
 - **Framework**: Django REST Framework (DRF) v3.18.0.
 - **Format**: JSON.
 - **URL Prefix**: `/api/v1/`
-- **Authentication**: Custom JWT Authentication (IMPLEMENTED). Currently `AllowAny` for the health endpoint.
-- **Pagination**: `PageNumberPagination` (page_size=20) (IMPLEMENTED).
+- **Authentication**: Custom JWT Authentication (`AppUserJWTAuthentication`, 15m access / 7d refresh) + `POST /api/v1/auth/change-password/`.
+- **Pagination**: `PageNumberPagination` (`PAGE_SIZE = 20`; no `page_size_query_param`).
+- **Role Matrix**: See `AGENTS.md` Section 3 (authoritative) and `.agents/rules/api.md`.
+- **Key Endpoints**:
+  - Auth: `/api/v1/auth/token/`, `/api/v1/auth/token/refresh/`, `/api/v1/auth/me/`, `/api/v1/auth/change-password/`
+  - Working: `/api/v1/working/config/cascade/`, `products/`, `colors/`, `sizes/`, `users/`, `reports/{cut,process,kcs,finishing}/`, `exceptions/{defects,samples}/`, `dashboards/*`
+  - Accounting: `/api/v1/accounting/{dashboard,prices,exports,payments,team-revenue}/` (all restricted to `KE_TOAN` and `PREMIUM`)
+  - Inventory: `/api/v1/inventory/{summary,receipts,issues}/` (`GET`: `KHO`, `QUAN_LY`, `PREMIUM`, `KE_TOAN`; `POST`: `KHO`, `QUAN_LY`; `PUT`/`PATCH`: `PREMIUM`, `QUAN_LY`, `KE_TOAN`; `DELETE`: `PREMIUM`, `QUAN_LY`)
 
 ### 1. Authentication (`/api/v1/auth/`)
-**Status:** IMPLEMENTED (Phase 3B-2)
+**Status:** IMPLEMENTED
 
 Endpoints for JWT token generation and validation. Integrates seamlessly with the legacy `AppUser` model using a Custom DRF Authentication Class.
 

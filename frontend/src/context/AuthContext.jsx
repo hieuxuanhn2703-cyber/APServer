@@ -69,6 +69,8 @@ export function AuthProvider({ children }) {
       setUser(profile);
       return profile;
     } catch (err) {
+      tokenStorage.clearTokens();
+      setUser(null);
       setError(err.message || 'Đăng nhập thất bại. Vui lòng kiểm tra lại tài khoản và mật khẩu.');
       throw err;
     } finally {

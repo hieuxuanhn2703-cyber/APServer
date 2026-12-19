@@ -1,8 +1,89 @@
+import datetime
 from collections import defaultdict
 from django.db.models import Sum
+from django.utils import timezone
 from Working.models import CutReport, ProcessReport, KcsReport, FinishingReport, Product, ProductColor
 
-def get_cut_dashboard_data(start_date=None, end_date=None, nguoi_nhap_ids=None, ma_hangs=None, maus=None):
+
+def parse_date_range(start_date, end_date, strict=False):
+    """
+    Chuyển đổi chuỗi YYYY-MM-DD (hoặc date/datetime) sang (start_datetime, end_datetime)
+    có timezone để lọc chính xác theo ngày và giờ mà không phụ thuộc CONVERT_TZ của MySQL.
+    """
+    def _parse_one(val, is_end):
+        if not val:
+            return None
+        if isinstance(val, datetime.datetime):
+            return timezone.make_aware(val) if timezone.is_naive(val) else val
+        if isinstance(val, datetime.date):
+            dt = datetime.datetime.combine(val, datetime.time.max if is_end else datetime.time.min)
+            return timezone.make_aware(dt)
+        try:
+            d = datetime.date.fromisoformat(str(val).strip())
+            dt = datetime.datetime.combine(d, datetime.time.max if is_end else datetime.time.min)
+            return timezone.make_aware(dt)
+        except (ValueError, TypeError):
+            if strict:
+                raise ValueError(f"Định dạng ngày không hợp lệ: {val}")
+            return None
+
+    return _parse_one(start_date, False), _parse_one(end_date, True)
+
+
+def clean_query_list(query_params, key):
+    return [v.strip() for v in query_params.getlist(key) if v and str(v).strip()]
+
+
+def parse_int_list(raw_values):
+    return [int(v) for v in raw_values if str(v).strip().isdigit()]
+
+
+def clean_filter_options(raw_list):
+    cleaned = []
+    for item in raw_list:
+        if item is not None:
+            s = str(item).strip()
+            if s and s not in cleaned:
+                cleaned.append(s)
+
+    def sort_key(v):
+        try:
+            return (0, int(v))
+        except ValueError:
+            return (1, v.lower())
+
+    cleaned.sort(key=sort_key)
+    return cleaned
+
+
+def get_cascade_filter_options(base_qs, filter_specs, query_params):
+    """
+    Compute Excel-style cascading options per column.
+    filter_specs: dict {col_key: {'param': str, 'lookup': str, 'field': str, 'is_int': bool (opt)}}
+    """
+    active = {}
+    for col_key, spec in filter_specs.items():
+        param = spec.get('param', col_key)
+        raw_vals = clean_query_list(query_params, param)
+        filter_vals = parse_int_list(raw_vals) if spec.get('is_int') else raw_vals
+        active[col_key] = (spec['lookup'], filter_vals, raw_vals)
+
+    columns = {}
+    for col_key, spec in filter_specs.items():
+        qs = base_qs
+        for other_key, (lookup, fvals, _) in active.items():
+            if other_key != col_key and fvals:
+                qs = qs.filter(**{lookup: fvals})
+        raw_distinct = list(qs.values_list(spec['field'], flat=True).distinct())
+        columns[col_key] = {
+            'options': clean_filter_options(raw_distinct),
+            'selected': active[col_key][2],
+        }
+    return columns
+
+
+def get_cut_dashboard_data(start_date=None, end_date=None, nguoi_nhap_ids=None, nguoi_nhap_names=None, ma_hangs=None, maus=None):
+    start_date, end_date = parse_date_range(start_date, end_date)
     qs = CutReport.objects.all()
     if start_date:
         qs = qs.filter(created_at__gte=start_date)
@@ -10,6 +91,8 @@ def get_cut_dashboard_data(start_date=None, end_date=None, nguoi_nhap_ids=None, 
         qs = qs.filter(created_at__lte=end_date)
     if nguoi_nhap_ids:
         qs = qs.filter(nguoi_nhap_id__in=nguoi_nhap_ids)
+    if nguoi_nhap_names:
+        qs = qs.filter(nguoi_nhap__name__in=nguoi_nhap_names)
     if ma_hangs:
         qs = qs.filter(ma_hang__in=ma_hangs)
     if maus:
@@ -33,7 +116,8 @@ def get_cut_dashboard_data(start_date=None, end_date=None, nguoi_nhap_ids=None, 
         
     return results
 
-def get_process_dashboard_data(start_date=None, end_date=None, nguoi_nhap_ids=None, ma_hangs=None, maus=None):
+def get_process_dashboard_data(start_date=None, end_date=None, nguoi_nhap_ids=None, nguoi_nhap_names=None, ma_hangs=None, maus=None, xuongs=None, tos=None):
+    start_date, end_date = parse_date_range(start_date, end_date)
     qs = ProcessReport.objects.all()
     if start_date:
         qs = qs.filter(created_at__gte=start_date)
@@ -41,10 +125,18 @@ def get_process_dashboard_data(start_date=None, end_date=None, nguoi_nhap_ids=No
         qs = qs.filter(created_at__lte=end_date)
     if nguoi_nhap_ids:
         qs = qs.filter(nguoi_nhap_id__in=nguoi_nhap_ids)
+    if nguoi_nhap_names:
+        qs = qs.filter(nguoi_nhap__name__in=nguoi_nhap_names)
     if ma_hangs:
         qs = qs.filter(ma_hang__in=ma_hangs)
     if maus:
         qs = qs.filter(mau__in=maus)
+    xuong_ints = parse_int_list(xuongs) if xuongs else []
+    if xuong_ints:
+        qs = qs.filter(xuong__in=xuong_ints)
+    to_ints = parse_int_list(tos) if tos else []
+    if to_ints:
+        qs = qs.filter(to__in=to_ints)
 
     data = qs.values('ma_hang', 'mau').annotate(
         total_nhan_btp=Sum('nhan_btp'),
@@ -66,7 +158,8 @@ def get_process_dashboard_data(start_date=None, end_date=None, nguoi_nhap_ids=No
         
     return results
 
-def get_kcs_dashboard_data(start_date=None, end_date=None, nguoi_nhap_ids=None, ma_hangs=None, maus=None):
+def get_kcs_dashboard_data(start_date=None, end_date=None, nguoi_nhap_ids=None, nguoi_nhap_names=None, ma_hangs=None, maus=None, xuongs=None, tos=None):
+    start_date, end_date = parse_date_range(start_date, end_date)
     qs = KcsReport.objects.all()
     if start_date:
         qs = qs.filter(created_at__gte=start_date)
@@ -74,10 +167,18 @@ def get_kcs_dashboard_data(start_date=None, end_date=None, nguoi_nhap_ids=None, 
         qs = qs.filter(created_at__lte=end_date)
     if nguoi_nhap_ids:
         qs = qs.filter(nguoi_nhap_id__in=nguoi_nhap_ids)
+    if nguoi_nhap_names:
+        qs = qs.filter(nguoi_nhap__name__in=nguoi_nhap_names)
     if ma_hangs:
         qs = qs.filter(ma_hang__in=ma_hangs)
     if maus:
         qs = qs.filter(mau__in=maus)
+    xuong_ints = parse_int_list(xuongs) if xuongs else []
+    if xuong_ints:
+        qs = qs.filter(xuong__in=xuong_ints)
+    to_ints = parse_int_list(tos) if tos else []
+    if to_ints:
+        qs = qs.filter(to__in=to_ints)
 
     data = qs.values('ma_hang', 'mau').annotate(
         total_qua_tay=Sum('qua_tay'),
@@ -96,7 +197,8 @@ def get_kcs_dashboard_data(start_date=None, end_date=None, nguoi_nhap_ids=None, 
         
     return results
 
-def get_finishing_dashboard_data(start_date=None, end_date=None, nguoi_nhap_ids=None, ma_hangs=None, maus=None):
+def get_finishing_dashboard_data(start_date=None, end_date=None, nguoi_nhap_ids=None, nguoi_nhap_names=None, ma_hangs=None, maus=None):
+    start_date, end_date = parse_date_range(start_date, end_date)
     qs = FinishingReport.objects.all()
     if start_date:
         qs = qs.filter(created_at__gte=start_date)
@@ -104,6 +206,8 @@ def get_finishing_dashboard_data(start_date=None, end_date=None, nguoi_nhap_ids=
         qs = qs.filter(created_at__lte=end_date)
     if nguoi_nhap_ids:
         qs = qs.filter(nguoi_nhap_id__in=nguoi_nhap_ids)
+    if nguoi_nhap_names:
+        qs = qs.filter(nguoi_nhap__name__in=nguoi_nhap_names)
     if ma_hangs:
         qs = qs.filter(ma_hang__in=ma_hangs)
     if maus:

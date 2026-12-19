@@ -74,17 +74,17 @@ Kế toán có thanh điều hướng Sidebar riêng biệt để quản trị t
 
 Thủ kho có giao diện Sidebar chuyên dụng để quản lý toàn bộ vòng đời vật tư trong nhà máy.
 
-### 1. Nhập Kho Nguyên Vật Liệu (`/inventory/nhap/`)
+### 1. Nhập Kho Nguyên Vật Liệu (React: `/inventory/nhap`, legacy: `/kho/nhap/`)
 - **Cách thao tác:**
   1. Mở menu Sidebar → Chọn **Nhập Kho**.
   2. Điền thông tin: Ngày nhập, Mã hàng, Màu sắc, Tên vật tư (Vải chính, Vải lót, Mex, Chỉ may, Khóa kéo, Cúc...), Đơn vị tính (Cuộn, Kg, Chiếc, Mét...), Số lượng kiện, Số lượng chi tiết.
   3. Bấm **Lưu Phiếu Nhập**.
 
 ### 2. Xem Lịch Sử Nhập / Xuất Kho
-- **Lịch sử nhập kho (`/inventory/lich-su-nhap/`):** Xem danh sách tất cả các phiếu nhập, phân trang 20 dòng/trang, có quyền Sửa/Xóa phiếu nhập.
-- **Lịch sử xuất kho (`/inventory/lich-su-xuat/`):** Xem chi tiết các lần xuất kho vật tư cho các bộ phận sản xuất.
+- **Lịch sử nhập kho (React: `/inventory/lich-su-nhap`, legacy: `/kho/lich-su-nhap/`):** Xem danh sách tất cả các phiếu nhập, phân trang 20 dòng/trang (`KHO` chỉ xem, `KE_TOAN` xem & sửa, `PREMIUM`/`QUAN_LY` xem/sửa/xóa).
+- **Lịch sử xuất kho (React: `/inventory/lich-su-xuat`, legacy: `/kho/lich-su-xuat/`):** Xem chi tiết các lần xuất kho vật tư cho các bộ phận sản xuất.
 
-### 3. Bảng Tổng Hợp Tồn Kho Vật Tư (`/inventory/tong-hop/`)
+### 3. Bảng Tổng Hợp Tồn Kho Vật Tư (React: `/inventory`, legacy: `/kho/tong-hop/`)
 - Theo dõi số lượng Nhập – Xuất – Tồn kho của từng mã vật tư.
 - Hỗ trợ thao tác **Xuất kho nhanh** trực tiếp từ bảng tồn kho.
 

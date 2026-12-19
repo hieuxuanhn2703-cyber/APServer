@@ -22,17 +22,23 @@ class IsInventoryManager(BasePermission):
 class InventoryAccessPolicy(BasePermission):
     """
     Combines Viewer and Manager rules for ViewSets:
-    - GET, POST: requires IsInventoryViewer
-    - PUT, PATCH, DELETE: requires IsInventoryManager
+    - SAFE_METHODS: KHO, PREMIUM, QUAN_LY, KE_TOAN
+    - POST: KHO, QUAN_LY
+    - PUT, PATCH: PREMIUM, QUAN_LY, KE_TOAN
+    - DELETE: PREMIUM, QUAN_LY
     """
     def has_permission(self, request, view):
         if not bool(request.user and hasattr(request.user, 'role')):
             return False
-            
+
         role = request.user.role
-        if request.method in SAFE_METHODS or request.method == 'POST':
+        if request.method in SAFE_METHODS:
             return role in ["KHO", "PREMIUM", "QUAN_LY", "KE_TOAN"]
-        elif request.method in ['PUT', 'PATCH', 'DELETE']:
+        if request.method == 'POST':
+            return role in ["KHO", "QUAN_LY"]
+        if request.method in ['PUT', 'PATCH']:
+            return role in ["PREMIUM", "QUAN_LY", "KE_TOAN"]
+        if request.method == 'DELETE':
             return role in ["PREMIUM", "QUAN_LY"]
-            
+
         return False

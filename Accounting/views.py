@@ -5,6 +5,7 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.http import HttpResponse, JsonResponse
 from django.core.exceptions import PermissionDenied
 from django.db.models import Sum
+from django.utils import timezone
 from django.core.paginator import Paginator
 import openpyxl
 from openpyxl.styles import Font, Alignment, PatternFill, Border, Side
@@ -418,7 +419,7 @@ def accounting_export_excel_view(request):
             r.thanh_tien,
             r.nguoi_nhap.name if r.nguoi_nhap else "",
             r.ghi_chu,
-            r.created_at.strftime("%d/%m/%Y %H:%M"),
+            (timezone.localtime(r.created_at) if timezone.is_aware(r.created_at) else r.created_at).strftime("%d/%m/%Y %H:%M"),
         ])
 
     # Sheet 3: Danh Sách Các Đợt Thanh Toán Chi Tiết
@@ -439,7 +440,7 @@ def accounting_export_excel_view(request):
             p.so_tien,
             p.nguoi_nhap.name or p.nguoi_nhap.account if p.nguoi_nhap else "",
             p.ghi_chu,
-            p.created_at.strftime("%d/%m/%Y %H:%M"),
+            (timezone.localtime(p.created_at) if timezone.is_aware(p.created_at) else p.created_at).strftime("%d/%m/%Y %H:%M"),
         ])
 
     # Style cả 3 sheets

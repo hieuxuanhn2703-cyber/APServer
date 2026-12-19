@@ -1,18 +1,14 @@
-# Django to React Migration Guidelines
+# Django to React Migration Status
 
-**Status**: Migration Planning Phase. No migrations have been executed.
+**Status**: IMPLEMENTED — Full React 18 + DRF SPA (including `/register` and JWT Excel exports); legacy Django UI remains available in parallel.
 
-## Target Architecture
+## Architecture
 
-`React Frontend -> HTTP/REST API (JSON) -> Django Backend -> MySQL`
+`React Frontend (localhost:5173) -> HTTP/REST API (/api/v1/, JWT) -> Django Backend (localhost:8000) -> MySQL (process_monitoring)`
 
-## Migration Rules
+## Rules
 
-- **Parallel Running**: During migration, existing Django views and templates MUST remain functional. Do not delete a Django view or template until the React replacement is fully verified in production.
-- **API-First**: Before building a React component for a page, build and verify the DRF API endpoint it will consume.
-- **Phased Approach**:
-  1. Migrate independent, low-complexity modules first (e.g., `Inventory` app).
-  2. Move to medium complexity (e.g., `Accounting` app).
-  3. Migrate core data-entry features last (e.g., `Working` app cascade selects).
-- **Data Integrity**: Ensure APIs respect the exact same business logic (e.g., `transaction.atomic()`, `on_delete=models.PROTECT`) as the original Django Views.
-- **Routing**: API routes should be completely separate from UI routes (e.g., `/api/...` vs UI routes).
+- **Parallel Running**: Keep legacy Django views and templates operational until explicitly approved to remove them.
+- **Role Parity**: Follow `AGENTS.md` Section 3 and `.agents/skills/pm-role-parity/SKILL.md` for every route, sidebar link, and API permission.
+- **Data Integrity**: APIs and legacy views must enforce identical business rules, ownership (`request.user`), and permissions.
+- **Routing**: API routes live under `/api/v1/`; React SPA routes live in `frontend/src/routes/AppRoutes.jsx`.

@@ -779,6 +779,7 @@ textarea:focus-visible {
 }
 
 .entry-input,
+.entry-input-date,
 .entry-select,
 .numeric-input {
   width: 100%;

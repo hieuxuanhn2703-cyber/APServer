@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { useRoles } from '../hooks/useRoles';
@@ -15,6 +15,8 @@ import {
   getKcsReports,
   getFinishingReports,
   getProductsConfig,
+  getProductionFilterOptions,
+  exportProductionExcel,
 } from '../api/working';
 
 import ProductionDashboardHeader from '../components/production/ProductionDashboardHeader';
@@ -36,8 +38,13 @@ export function ProductionDashboardPage() {
 
   // URL state
   const activeTab = searchParams.get('tab') || 'tracking';
-  const selectedMaHang = searchParams.get('ma_hang') || '';
-  const selectedMau = searchParams.get('mau') || '';
+  const selectedMaHangs = useMemo(() => searchParams.getAll('ma_hang').filter(Boolean), [searchParams]);
+  const selectedMaus = useMemo(() => searchParams.getAll('mau').filter(Boolean), [searchParams]);
+  const selectedNguoiNhaps = useMemo(() => searchParams.getAll('nguoi_nhap_name').filter(Boolean), [searchParams]);
+  const selectedXuongs = useMemo(() => searchParams.getAll('xuong').filter(Boolean), [searchParams]);
+  const selectedTos = useMemo(() => searchParams.getAll('to').filter(Boolean), [searchParams]);
+  const selectedMaHang = selectedMaHangs.length === 1 ? selectedMaHangs[0] : '';
+  const selectedMau = selectedMaus.length === 1 ? selectedMaus[0] : '';
   const startDate = searchParams.get('start_date') || '';
   const endDate = searchParams.get('end_date') || '';
   const currentPage = parseInt(searchParams.get('page') || '1', 10);
@@ -48,8 +55,11 @@ export function ProductionDashboardPage() {
   const [summaryData, setSummaryData] = useState([]);
   const [activityData, setActivityData] = useState([]);
   const [activityTotalCount, setActivityTotalCount] = useState(0);
+  const [filterOptions, setFilterOptions] = useState({});
 
   const [isLoading, setIsLoading] = useState(true);
+  const [isExporting, setIsExporting] = useState(false);
+  const isExportingRef = useRef(false);
   const [error, setError] = useState(null);
 
   // Sync state helpers
@@ -71,11 +81,27 @@ export function ProductionDashboardPage() {
     [setSearchParams]
   );
 
+  const handleColumnFilterChange = useCallback(
+    (colKey, values) => {
+      setSearchParams((prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete(colKey);
+        if (Array.isArray(values)) {
+          values.forEach((v) => {
+            if (v) next.append(colKey, v);
+          });
+        }
+        next.delete('page');
+        return next;
+      });
+    },
+    [setSearchParams]
+  );
+
   const handleTabChange = (newTab) => {
     setSearchParams((prev) => {
-      const next = new URLSearchParams(prev);
+      const next = new URLSearchParams();
       next.set('tab', newTab);
-      next.delete('page');
       return next;
     });
   };
@@ -111,6 +137,31 @@ export function ProductionDashboardPage() {
     };
   }, [isAuthorized]);
 
+  const activeFiltersPayload = useMemo(() => {
+    const payload = {};
+    if (selectedMaHangs.length > 0) payload.ma_hang = selectedMaHangs;
+    if (selectedMaus.length > 0) payload.mau = selectedMaus;
+    if (activeTab !== 'tracking') {
+      if (selectedNguoiNhaps.length > 0) payload.nguoi_nhap_name = selectedNguoiNhaps;
+      if (activeTab === 'process' || activeTab === 'kcs') {
+        if (selectedXuongs.length > 0) payload.xuong = selectedXuongs;
+        if (selectedTos.length > 0) payload.to = selectedTos;
+      }
+      if (startDate) payload.start_date = startDate;
+      if (endDate) payload.end_date = endDate;
+    }
+    return payload;
+  }, [
+    activeTab,
+    selectedMaHangs,
+    selectedMaus,
+    selectedNguoiNhaps,
+    selectedXuongs,
+    selectedTos,
+    startDate,
+    endDate,
+  ]);
+
   // Main Data Fetcher
   const fetchData = useCallback(
     async (showLoading = true) => {
@@ -120,19 +171,19 @@ export function ProductionDashboardPage() {
       setError(null);
 
       try {
-        const filterPayload = {};
-        if (selectedMaHang) filterPayload.ma_hang = selectedMaHang;
-        if (selectedMau) filterPayload.mau = selectedMau;
-        if (startDate) filterPayload.start_date = startDate;
-        if (endDate) filterPayload.end_date = endDate;
+        const filterPayload = { ...activeFiltersPayload };
 
         if (activeTab === 'tracking') {
-          // Fetch Order Tracking Matrix
-          const data = await getTrackingDashboard({
-            ma_hang: selectedMaHang,
-            mau: selectedMau,
-          });
+          // Fetch Order Tracking Matrix + cascading filter options
+          const [data, optsRes] = await Promise.all([
+            getTrackingDashboard({
+              ma_hang: selectedMaHangs,
+              mau: selectedMaus,
+            }),
+            getProductionFilterOptions('tracking', filterPayload),
+          ]);
           setTrackingData(Array.isArray(data) ? data : []);
+          setFilterOptions(optsRes?.columns || {});
         } else {
           // Stage tabs: Cut, Process, KCS, Finishing
           let summaryPromise;
@@ -157,12 +208,14 @@ export function ProductionDashboardPage() {
             activityPromise = getFinishingReports(reportParams);
           }
 
-          const [summaryRes, activityRes] = await Promise.all([
+          const [summaryRes, activityRes, optsRes] = await Promise.all([
             summaryPromise,
             activityPromise,
+            getProductionFilterOptions(activeTab, filterPayload),
           ]);
 
           setSummaryData(Array.isArray(summaryRes) ? summaryRes : []);
+          setFilterOptions(optsRes?.columns || {});
 
           if (activityRes && activityRes.results) {
             setActivityData(activityRes.results);
@@ -181,41 +234,38 @@ export function ProductionDashboardPage() {
         setIsLoading(false);
       }
     },
-    [isAuthorized, activeTab, selectedMaHang, selectedMau, startDate, endDate, currentPage]
+    [isAuthorized, activeTab, activeFiltersPayload, selectedMaHangs, selectedMaus, currentPage]
   );
 
   useEffect(() => {
     fetchData(true);
   }, [fetchData]);
 
-  // Determine export URL based on active tab and filters
-  const exportUrl = React.useMemo(() => {
-    const params = new URLSearchParams();
-    if (selectedMaHang) {
-      if (activeTab === 'tracking') params.append('tracking_filter_ma_hang', selectedMaHang);
-      else params.append('ma_hang', selectedMaHang);
+  const handleExportExcel = async () => {
+    if (isExportingRef.current || isExporting) return;
+    isExportingRef.current = true;
+    setIsExporting(true);
+    try {
+      await exportProductionExcel(activeTab, activeFiltersPayload);
+    } catch (err) {
+      setError(err?.message || 'Không thể xuất file Excel. Vui lòng thử lại.');
+    } finally {
+      isExportingRef.current = false;
+      setIsExporting(false);
     }
-    if (selectedMau) {
-      if (activeTab === 'tracking') params.append('tracking_filter_mau', selectedMau);
-      else params.append('mau', selectedMau);
-    }
-    if (startDate) params.append('start_date', startDate);
-    if (endDate) params.append('end_date', endDate);
-
-    const queryStr = params.toString() ? `?${params.toString()}` : '';
-
-    if (activeTab === 'tracking') return `/tracking/export/${queryStr}`;
-    if (activeTab === 'cut') return `/cut/export-excel/${queryStr}`;
-    if (activeTab === 'process') return `/export-excel/${queryStr}`;
-    if (activeTab === 'kcs') return `/kcs/export-excel/${queryStr}`;
-    if (activeTab === 'finishing') return `/finishing/export-excel/${queryStr}`;
-    return null;
-  }, [activeTab, selectedMaHang, selectedMau, startDate, endDate]);
+  };
 
   // If role is unauthorized, render Unauthorized component
   if (!isAuthorized) {
     return <Unauthorized />;
   }
+
+  const hasExtraFilters =
+    selectedMaHangs.length > 1 ||
+    selectedMaus.length > 1 ||
+    selectedNguoiNhaps.length > 0 ||
+    selectedXuongs.length > 0 ||
+    selectedTos.length > 0;
 
   const currentTabObj = PRODUCTION_TABS.find((t) => t.id === activeTab) || PRODUCTION_TABS[0];
 
@@ -224,10 +274,11 @@ export function ProductionDashboardPage() {
       {/* Header */}
       <ProductionDashboardHeader
         title={activeTab === 'tracking' ? 'Báo Cáo Sản Xuất — Theo Dõi Đơn Hàng' : `Báo Cáo Sản Xuất — ${currentTabObj.label}`}
-        subtitle="Tiến độ chi tiết từng công đoạn theo Mã hàng & Màu sắc (Backend Authoritative)"
+        subtitle="Tiến độ chi tiết từng công đoạn theo Mã hàng & Màu sắc"
         onRefresh={() => fetchData(true)}
         isLoading={isLoading}
-        exportUrl={exportUrl}
+        onExport={handleExportExcel}
+        isExporting={isExporting}
       />
 
       {/* Main Card with Navigation & Filters */}
@@ -250,6 +301,7 @@ export function ProductionDashboardPage() {
           setEndDate={(val) => updateQueryParam('end_date', val)}
           productsList={productsList}
           showDateFilters={activeTab !== 'tracking'}
+          hasExtraFilters={hasExtraFilters}
           onResetFilters={handleResetFilters}
         />
 
@@ -274,6 +326,8 @@ export function ProductionDashboardPage() {
           <OrderTrackingTable
             data={trackingData}
             isLoading={isLoading}
+            filterOptions={filterOptions}
+            onColumnFilterChange={handleColumnFilterChange}
           />
         )}
 
@@ -295,6 +349,8 @@ export function ProductionDashboardPage() {
               pageSize={20}
               onPageChange={(page) => updateQueryParam('page', page)}
               isLoading={isLoading}
+              filterOptions={filterOptions}
+              onColumnFilterChange={handleColumnFilterChange}
             />
           </>
         )}

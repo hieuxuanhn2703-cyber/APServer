@@ -1,19 +1,22 @@
-import React, { useState } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import React, { useState, useRef } from 'react';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 
 export function LoginPage() {
   const [account, setAccount] = useState('');
   const [password, setPassword] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const isSubmittingRef = useRef(false);
   const [formError, setFormError] = useState('');
 
   const { login, isAuthenticated } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
-  // Redirect if already authenticated
-  const from = location.state?.from?.pathname || '/';
+  // Redirect if already authenticated, preserving search params
+  const from = location.state?.from
+    ? `${location.state.from.pathname || '/'}${location.state.from.search || ''}`
+    : '/';
 
   React.useEffect(() => {
     if (isAuthenticated) {
@@ -23,6 +26,7 @@ export function LoginPage() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (isSubmittingRef.current || isSubmitting) return;
     setFormError('');
 
     const trimmedAccount = account.trim();
@@ -42,6 +46,7 @@ export function LoginPage() {
       return;
     }
 
+    isSubmittingRef.current = true;
     setIsSubmitting(true);
     try {
       await login(trimmedAccount, password);
@@ -58,6 +63,7 @@ export function LoginPage() {
         setFormError(rawMsg || 'Đăng nhập thất bại. Vui lòng thử lại sau.');
       }
     } finally {
+      isSubmittingRef.current = false;
       setIsSubmitting(false);
     }
   };
@@ -138,6 +144,13 @@ export function LoginPage() {
             )}
           </button>
         </form>
+
+        <div style={{ marginTop: '18px', textAlign: 'center', fontSize: '0.9rem', color: '#64748b' }}>
+          Chưa có tài khoản?{' '}
+          <Link to="/register" style={{ color: '#2563eb', fontWeight: 600, textDecoration: 'none' }}>
+            Đăng ký ngay
+          </Link>
+        </div>
       </div>
     </div>
   );

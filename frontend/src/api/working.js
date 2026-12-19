@@ -16,25 +16,7 @@
  *   - GET /api/v1/working/config/products/
  */
 
-import apiClient from './client';
-
-/**
- * Helper to build a URLSearchParams string from an object
- */
-function buildQueryString(params = {}) {
-  const query = new URLSearchParams();
-  Object.entries(params).forEach(([key, value]) => {
-    if (value !== undefined && value !== null && value !== '') {
-      if (Array.isArray(value)) {
-        value.forEach((v) => query.append(key, v));
-      } else {
-        query.append(key, value);
-      }
-    }
-  });
-  const str = query.toString();
-  return str ? `?${str}` : '';
-}
+import apiClient, { fetchAllPages, downloadBlob, buildQueryString } from './client';
 
 /**
  * Fetch Order Tracking Matrix data
@@ -134,8 +116,7 @@ export async function getFinishingReports(params = {}) {
  * @returns {Promise<Array<Object>>}
  */
 export async function getProductsConfig() {
-  const res = await apiClient('/working/config/products/?page_size=1000');
-  return Array.isArray(res) ? res : (res?.results || []);
+  return fetchAllPages('/working/config/products/');
 }
 
 /**
@@ -264,6 +245,192 @@ export async function getSampleTakes(params = {}) {
   return apiClient(`/working/exceptions/samples/${qs}`);
 }
 
+export async function createProduct(data) {
+  return apiClient('/working/config/products/', {
+    method: 'POST',
+    body: data,
+  });
+}
+
+export async function deleteProduct(id) {
+  return apiClient(`/working/config/products/${id}/`, {
+    method: 'DELETE',
+  });
+}
+
+export async function createProductColor(data) {
+  return apiClient('/working/config/colors/', {
+    method: 'POST',
+    body: data,
+  });
+}
+
+export async function updateProductColor(id, data) {
+  return apiClient(`/working/config/colors/${id}/`, {
+    method: 'PATCH',
+    body: data,
+  });
+}
+
+export async function deleteProductColor(id) {
+  return apiClient(`/working/config/colors/${id}/`, {
+    method: 'DELETE',
+  });
+}
+
+export async function getUsers() {
+  const allUsers = [];
+  let nextEndpoint = '/working/users/';
+  let guard = 0;
+
+  while (nextEndpoint && guard < 100) {
+    guard += 1;
+    const res = await apiClient(nextEndpoint);
+    if (Array.isArray(res)) {
+      return res;
+    }
+    if (Array.isArray(res?.results)) {
+      allUsers.push(...res.results);
+    }
+    if (res?.next) {
+      const parsed = new URL(res.next, window.location.origin);
+      nextEndpoint = parsed.pathname.replace(/^\/api\/v1/, '') + parsed.search;
+    } else {
+      nextEndpoint = null;
+    }
+  }
+
+  return allUsers;
+}
+
+export async function createUser(data) {
+  return apiClient('/working/users/', {
+    method: 'POST',
+    body: data,
+  });
+}
+
+export async function updateUser(id, data) {
+  return apiClient(`/working/users/${id}/`, {
+    method: 'PATCH',
+    body: data,
+  });
+}
+
+export async function deleteUser(id) {
+  return apiClient(`/working/users/${id}/`, {
+    method: 'DELETE',
+  });
+}
+
+export async function updateCutReport(id, data) {
+  return apiClient(`/working/reports/cut/${id}/`, {
+    method: 'PATCH',
+    body: data,
+  });
+}
+
+export async function deleteCutReport(id) {
+  return apiClient(`/working/reports/cut/${id}/`, {
+    method: 'DELETE',
+  });
+}
+
+export async function updateProcessReport(id, data) {
+  return apiClient(`/working/reports/process/${id}/`, {
+    method: 'PATCH',
+    body: data,
+  });
+}
+
+export async function deleteProcessReport(id) {
+  return apiClient(`/working/reports/process/${id}/`, {
+    method: 'DELETE',
+  });
+}
+
+export async function updateKcsReport(id, data) {
+  return apiClient(`/working/reports/kcs/${id}/`, {
+    method: 'PATCH',
+    body: data,
+  });
+}
+
+export async function deleteKcsReport(id) {
+  return apiClient(`/working/reports/kcs/${id}/`, {
+    method: 'DELETE',
+  });
+}
+
+export async function updateFinishingReport(id, data) {
+  return apiClient(`/working/reports/finishing/${id}/`, {
+    method: 'PATCH',
+    body: data,
+  });
+}
+
+export async function deleteFinishingReport(id) {
+  return apiClient(`/working/reports/finishing/${id}/`, {
+    method: 'DELETE',
+  });
+}
+
+const EXPORT_TAB_MAP = {
+  tracking: { endpoint: '/working/exports/tracking/', filename: 'tracking_data.xlsx' },
+  cut: { endpoint: '/working/exports/cut/', filename: 'DuLieuCat.xlsx' },
+  process: { endpoint: '/working/exports/process/', filename: 'DuLieuSanXuat.xlsx' },
+  kcs: { endpoint: '/working/exports/kcs/', filename: 'DuLieuKCS.xlsx' },
+  finishing: { endpoint: '/working/exports/finishing/', filename: 'DuLieuHoanThien.xlsx' },
+};
+
+const FILTER_OPTIONS_TAB_MAP = {
+  tracking: '/working/dashboards/tracking/filter-options/',
+  cut: '/working/reports/cut/filter-options/',
+  process: '/working/reports/process/filter-options/',
+  kcs: '/working/reports/kcs/filter-options/',
+  finishing: '/working/reports/finishing/filter-options/',
+};
+
+export async function getProductionFilterOptions(tab, filters = {}) {
+  const endpoint = FILTER_OPTIONS_TAB_MAP[tab];
+  if (!endpoint) return { columns: {} };
+  const qs = buildQueryString(
+    tab === 'tracking'
+      ? { ma_hang: filters.ma_hang, mau: filters.mau }
+      : {
+          ma_hang: filters.ma_hang,
+          mau: filters.mau,
+          nguoi_nhap_name: filters.nguoi_nhap_name,
+          xuong: filters.xuong,
+          to: filters.to,
+          start_date: filters.start_date,
+          end_date: filters.end_date,
+        }
+  );
+  return apiClient(`${endpoint}${qs}`);
+}
+
+export async function exportProductionExcel(tab, filters = {}) {
+  const cfg = EXPORT_TAB_MAP[tab];
+  if (!cfg) {
+    throw new Error('Tab báo cáo không hỗ trợ xuất Excel.');
+  }
+  const qs = buildQueryString(
+    tab === 'tracking'
+      ? { ma_hang: filters.ma_hang, mau: filters.mau }
+      : {
+          ma_hang: filters.ma_hang,
+          mau: filters.mau,
+          nguoi_nhap_name: filters.nguoi_nhap_name,
+          xuong: filters.xuong,
+          to: filters.to,
+          start_date: filters.start_date,
+          end_date: filters.end_date,
+        }
+  );
+  return downloadBlob(`${cfg.endpoint}${qs}`, cfg.filename);
+}
+
 export default {
   getTrackingDashboard,
   getCutDashboard,
@@ -286,4 +453,23 @@ export default {
   receiveSampleTake,
   getDefectReturns,
   getSampleTakes,
+  createProduct,
+  deleteProduct,
+  createProductColor,
+  updateProductColor,
+  deleteProductColor,
+  getUsers,
+  createUser,
+  updateUser,
+  deleteUser,
+  updateCutReport,
+  deleteCutReport,
+  updateProcessReport,
+  deleteProcessReport,
+  updateKcsReport,
+  deleteKcsReport,
+  updateFinishingReport,
+  deleteFinishingReport,
+  getProductionFilterOptions,
+  exportProductionExcel,
 };

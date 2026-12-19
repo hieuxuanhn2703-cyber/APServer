@@ -5,32 +5,38 @@ from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.filters import SearchFilter, OrderingFilter
 
 from Accounting.models import ProductPrice, ExportReport, PaymentReport
+from Working.models import ProductColor
 from Accounting.api.serializers import (
     ProductPriceSerializer, 
     ExportReportSerializer, 
     PaymentReportSerializer
 )
-from Accounting.api.permissions import IsAccountingTeam, IsAppUser
+from Accounting.api.permissions import IsAccountingTeam
+from Accounting.excel_exports import (
+    accounting_workbook_to_response,
+    build_accounting_dashboard_workbook,
+)
 from Accounting.services import get_dashboard_data, get_team_revenue_data
 
 
 class ProductPriceViewSet(viewsets.ModelViewSet):
     """
     Quản lý bảng giá xuất và giá CM.
-    Mọi user đều có thể xem (ReadOnly cho KCS/Nha_cat/To_Truong).
-    Chỉ QUAN_LY, KE_TOAN mới có quyền sửa/tạo (nếu cần qua form thay vì signal).
+    Chỉ KE_TOAN và PREMIUM mới có quyền đọc và ghi.
     """
     queryset = ProductPrice.objects.select_related('product_color', 'product_color__product', 'updated_by').all()
     serializer_class = ProductPriceSerializer
+    permission_classes = [IsAccountingTeam]
     filter_backends = [DjangoFilterBackend, SearchFilter, OrderingFilter]
     search_fields = ['product_color__product__name', 'product_color__name']
     ordering_fields = ['product_color__product__name', 'updated_at']
     ordering = ['product_color__product__name', 'product_color__name']
-    
-    def get_permissions(self):
-        if self.action in ['list', 'retrieve']:
-            return [IsAppUser()]
-        return [IsAccountingTeam()]
+
+    def list(self, request, *args, **kwargs):
+        # Ensure any ProductColor without a ProductPrice row gets one (matching price_management_view)
+        for pc in ProductColor.objects.filter(price__isnull=True):
+            ProductPrice.objects.get_or_create(product_color=pc)
+        return super().list(request, *args, **kwargs)
 
 
 class ExportReportViewSet(viewsets.ModelViewSet):
@@ -82,3 +88,14 @@ class TeamRevenueAPIView(APIView):
     def get(self, request, *args, **kwargs):
         data = get_team_revenue_data(request.query_params)
         return Response(data)
+
+
+class AccountingDashboardExportExcelAPIView(APIView):
+    """
+    Xuất file Excel tổng hợp Kế toán (3 sheets).
+    """
+    permission_classes = [IsAccountingTeam]
+
+    def get(self, request, *args, **kwargs):
+        wb = build_accounting_dashboard_workbook()
+        return accounting_workbook_to_response(wb)

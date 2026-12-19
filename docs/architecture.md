@@ -14,13 +14,10 @@ It utilizes the Model-Template-View (MTV) pattern.
    - `Accounting`: Financial module (Prices, Exports, Payments).
    - `Inventory`: Warehouse module (Receipts, Issues).
 
-## Target Architecture (React Migration)
-**Status**: 
-- **IMPLEMENTED**: DRF Foundation installed. `/api/v1/` namespace created.
-- **NOT IMPLEMENTED YET**: JWT Auth, API endpoints, React frontend.
+## React + DRF Architecture (Current)
+**Status**: **IMPLEMENTED** — DRF `/api/v1/`, JWT Auth, and React 18 + Vite SPA (22 migrated routes across all 8 roles) are live in parallel with legacy Django Templates (kept for backward compatibility, `/register/`, and Excel exports).
 
-In the future, the architecture will migrate to a decoupled SPA (Single Page Application).
-During the migration, BOTH architectures coexist:
+Both architectures coexist:
 ```text
 Browser
    ├── Django Templates (Legacy UI)

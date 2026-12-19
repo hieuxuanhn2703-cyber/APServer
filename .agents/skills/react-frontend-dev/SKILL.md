@@ -1,16 +1,24 @@
 ---
 name: react-frontend-dev
-description: Instructions for scaffolding and building React components for this project.
+description: >-
+  Instructions for building and updating React 18 + Vite components in ProcessMonitoring
+  matching the existing design system, reusable worker components, and API services.
 ---
 
-# React Frontend Development (Migration Target)
+# React Frontend Development (`frontend/`)
 
 ## Overview
-This skill outlines how to build React components that match the existing Django UI.
+
+React 18 + Vite 5 + React Router 6 is **implemented and active** at `frontend/` (`http://localhost:5173`), talking to Django REST Framework at `/api/v1/` (`http://localhost:8000`).
 
 ## Guidelines
-1. **Status**: React is CURRENTLY NOT IMPLEMENTED.
-2. **Styling Consistency**: You must inspect the existing Django `.html` templates and `.css` files (in `Working/static/working/css/`) to copy the exact class names (like `.entry-card`, `.entry-grid`) to your React components. Do NOT redesign the app.
-3. **State Management**: Existing JS logic (like `cascade_select.js` which filters colors/sizes based on product) must be rewritten using React state (`useState`, `useEffect`) and API calls.
-4. **API Integration**: All form submissions must use `fetch` or `axios` to POST to the new DRF endpoints, rather than standard HTML form submissions.
-5. **Component Structure**: Keep components modular. Example: `<Dashboard />`, `<EntryForm />`, `<DataTable />`.
+
+1. **Styling Consistency**: Use Vanilla CSS matching existing tokens and classes in `frontend/src/index.css` (`.entry-card`, `.entry-grid`, `.btn-entry-submit`, `.btn-entry-list`, `.numeric-input`). Do NOT add Tailwind, Bootstrap, or MUI.
+2. **State & Hooks**: Reuse `AuthContext` (`useAuth`), `useRoles`, `useWorkerForm` (includes synchronous `isSubmittingRef` double-submit lock), and `useCascadeConfig`. Do NOT add Redux, Zustand, MobX, Formik, or TanStack Query.
+3. **Reusable Components**: Reuse `frontend/src/components/worker/*` (`WorkerFormShell`, `WorkerFormField`, `WorkerNumberInput`, `ProductColorCascade`, `FormErrorSummary`, `FormSubmitButton`, `FormSuccessCard`, `ReceiveExceptionModal`).
+4. **API Layer**: Use `frontend/src/api/*` (`client.js`, `auth.js`, `working.js`, `accounting.js`, `inventory.js`). Never send `nguoi_nhap`/`nguoi_xuat` from client payloads. Handle DRF `PAGE_SIZE = 20` pagination.
+5. **Known Traps**:
+   - Guard `useEffect` checks against `loading || error || empty` before clearing pre-populated edit props (`ProductColorCascade`).
+   - Always use camelCase SVG attributes in JSX (`strokeWidth`, `strokeLinecap`, `strokeLinejoin`).
+   - Keep `Sidebar.jsx`, `HomeRedirect`, and `<ProtectedRoute allowedRoles={[...]}>` synchronized using the `pm-role-parity` skill.
+6. **Verification**: Run `cd frontend; npm run build` and verify in real Chrome CDP using the `pm-browser-verify` skill.

@@ -1,9 +1,12 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
 
 export function AccountingProductFilter({
   products = [],
   selectedMaHang = '',
   onSelectMaHang,
+  onExportExcel,
+  isExporting = false,
 }) {
   return (
     <div className="filter-bar">
@@ -56,9 +59,8 @@ export function AccountingProductFilter({
       </div>
 
       <div className="btn-action-group">
-        {/* Legacy Django link to Team Revenue view */}
-        <a
-          href="/accounting/team-revenue/"
+        <Link
+          to="/accounting/bao-cao-to-xuong"
           className="btn-act btn-act-blue"
           title="Xem báo cáo doanh thu làm được của từng tổ/xưởng theo ngày"
         >
@@ -78,32 +80,34 @@ export function AccountingProductFilter({
             <line x1="6" y1="20" x2="6" y2="14" />
           </svg>
           Doanh Thu Tổ/Xưởng
-        </a>
+        </Link>
 
-        {/* Legacy Django Excel Export view */}
-        <a
-          href="/accounting/export-excel/"
-          className="btn-act btn-act-emerald"
-          title="Tải bảng tính Excel tổng hợp doanh thu"
-          download
-        >
-          <svg
-            width="15"
-            height="15"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
+        {onExportExcel && (
+          <button
+            type="button"
+            className="btn-act btn-act-emerald"
+            onClick={onExportExcel}
+            disabled={isExporting}
+            title="Tải bảng tính Excel tổng hợp doanh thu"
           >
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-            <polyline points="7 10 12 15 17 10" />
-            <line x1="12" y1="15" x2="12" y2="3" />
-          </svg>
-          Xuất Excel
-        </a>
+            <svg
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="7 10 12 15 17 10" />
+              <line x1="12" y1="15" x2="12" y2="3" />
+            </svg>
+            {isExporting ? 'Đang xuất...' : 'Xuất Excel'}
+          </button>
+        )}
       </div>
     </div>
   );

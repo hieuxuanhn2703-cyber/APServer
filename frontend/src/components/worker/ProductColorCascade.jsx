@@ -47,7 +47,11 @@ export function ProductColorCascade({
   }, [cascade, selectedProduct]);
 
   // Edge Case B: If selectedColor is no longer valid for the selectedProduct, clear it
+  // Wait until cascade config has finished loading without error so pre-populated edit values aren't wiped on initial mount
   useEffect(() => {
+    if (loading || error || Object.keys(cascade).length === 0) {
+      return;
+    }
     if (selectedColor && selectedProduct) {
       const validColors = cascade[selectedProduct] || [];
       if (!validColors.includes(selectedColor)) {
@@ -56,7 +60,7 @@ export function ProductColorCascade({
     } else if (!selectedProduct && selectedColor) {
       onChangeColor('');
     }
-  }, [selectedProduct, selectedColor, cascade, onChangeColor]);
+  }, [loading, error, selectedProduct, selectedColor, cascade, onChangeColor]);
 
   const handleProductChange = (e) => {
     const newProduct = e.target.value;

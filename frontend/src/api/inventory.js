@@ -6,7 +6,7 @@
  * - GET /api/v1/inventory/receipts/
  */
 
-import apiClient from './client';
+import apiClient, { buildQueryString } from './client';
 
 /**
  * Fetch computed inventory stock summary
@@ -14,43 +14,23 @@ import apiClient from './client';
  * @returns {Promise<Array<Object>>}
  */
 export async function getInventorySummary(filters = {}) {
-  const queryParams = new URLSearchParams();
+  const qs = buildQueryString({
+    ma_hang: filters.ma_hang,
+    mau: filters.mau,
+    ten_vat_tu: filters.ten_vat_tu,
+    don_vi: filters.don_vi,
+  });
+  return apiClient(`/inventory/summary/${qs}`);
+}
 
-  if (filters.ma_hang) {
-    if (Array.isArray(filters.ma_hang)) {
-      filters.ma_hang.forEach((v) => queryParams.append('ma_hang', v));
-    } else {
-      queryParams.append('ma_hang', filters.ma_hang);
-    }
-  }
-
-  if (filters.mau) {
-    if (Array.isArray(filters.mau)) {
-      filters.mau.forEach((v) => queryParams.append('mau', v));
-    } else {
-      queryParams.append('mau', filters.mau);
-    }
-  }
-
-  if (filters.ten_vat_tu) {
-    if (Array.isArray(filters.ten_vat_tu)) {
-      filters.ten_vat_tu.forEach((v) => queryParams.append('ten_vat_tu', v));
-    } else {
-      queryParams.append('ten_vat_tu', filters.ten_vat_tu);
-    }
-  }
-
-  if (filters.don_vi) {
-    if (Array.isArray(filters.don_vi)) {
-      filters.don_vi.forEach((v) => queryParams.append('don_vi', v));
-    } else {
-      queryParams.append('don_vi', filters.don_vi);
-    }
-  }
-
-  const queryStr = queryParams.toString();
-  const endpoint = queryStr ? `/inventory/summary/?${queryStr}` : '/inventory/summary/';
-  return apiClient(endpoint);
+export async function getInventorySummaryFilterOptions(filters = {}) {
+  const qs = buildQueryString({
+    ma_hang: filters.ma_hang,
+    mau: filters.mau,
+    ten_vat_tu: filters.ten_vat_tu,
+    don_vi: filters.don_vi,
+  });
+  return apiClient(`/inventory/summary/filter-options/${qs}`);
 }
 
 /**
@@ -84,9 +64,65 @@ export async function createMaterialIssue(payload) {
   });
 }
 
+export async function getReceipts(params = {}) {
+  return apiClient(`/inventory/receipts/${buildQueryString(params)}`);
+}
+
+export async function getReceiptFilterOptions(params = {}) {
+  return apiClient(`/inventory/receipts/filter-options/${buildQueryString(params)}`);
+}
+
+export async function createReceipt(payload) {
+  return apiClient('/inventory/receipts/', {
+    method: 'POST',
+    body: payload,
+  });
+}
+
+export async function updateReceipt(id, payload) {
+  return apiClient(`/inventory/receipts/${id}/`, {
+    method: 'PATCH',
+    body: payload,
+  });
+}
+
+export async function deleteReceipt(id) {
+  return apiClient(`/inventory/receipts/${id}/`, {
+    method: 'DELETE',
+  });
+}
+
+export async function getIssues(params = {}) {
+  return apiClient(`/inventory/issues/${buildQueryString(params)}`);
+}
+
+export async function getIssueFilterOptions(params = {}) {
+  return apiClient(`/inventory/issues/filter-options/${buildQueryString(params)}`);
+}
+
+export async function updateIssue(id, payload) {
+  return apiClient(`/inventory/issues/${id}/`, {
+    method: 'PATCH',
+    body: payload,
+  });
+}
+
+export async function deleteIssue(id) {
+  return apiClient(`/inventory/issues/${id}/`, {
+    method: 'DELETE',
+  });
+}
+
 export const inventoryApi = {
   getSummary: getInventorySummary,
   createIssue: createMaterialIssue,
+  getReceipts,
+  createReceipt,
+  updateReceipt,
+  deleteReceipt,
+  getIssues,
+  updateIssue,
+  deleteIssue,
 };
 
 export default inventoryApi;

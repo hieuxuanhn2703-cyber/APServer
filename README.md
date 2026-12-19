@@ -4,7 +4,7 @@
 
 Hệ thống cho phép nhân viên từng bộ phận ghi nhận sản lượng theo thời gian thực, thủ kho quản lý xuất nhập tồn vật tư, kế toán theo dõi đơn giá và số tiền làm được của từng tổ/xưởng, cấp quản lý và ban giám đốc theo dõi toàn diện tiến độ, truy xuất báo cáo đa chiều và xuất file Excel chuẩn hóa.
 
-Hệ thống được phát triển bằng **Django** (Python) và sử dụng cơ sở dữ liệu **MySQL/SQLite**. Giao diện được tối ưu hóa hiển thị trên cả máy tính (Full-width) lẫn điện thoại di động (Mobile-friendly).
+Hệ thống được phát triển bằng **Django 6.0.6 + DRF 3.18.0** (backend, cổng `8000`) và **React 18 + Vite 5** (frontend SPA hiện hành, cổng `5173`, giữ song song Django Templates cho `/register/` và xuất Excel), sử dụng cơ sở dữ liệu **MySQL** (`process_monitoring`). Giao diện được tối ưu hóa hiển thị trên cả máy tính (Full-width) lẫn điện thoại di động (Mobile-friendly).
 
 ---
 
@@ -26,7 +26,7 @@ Hệ thống phân chia người dùng thành **8 vai trò (Role)** chặt chẽ
 ### Các tính năng liên quan đến tài khoản:
 - **Đăng ký & Phê duyệt**: Người dùng đăng ký mới sẽ ở trạng thái *Chờ duyệt*. Chỉ Admin (`PREMIUM`) mới có quyền phê duyệt, phân quyền, khóa hoặc xóa tài khoản.
 - **Đổi mật khẩu**: Mọi tài khoản đều có thể tự đổi mật khẩu với nút thao tác thuận tiện.
-- **Bảo mật & Tự động điều hướng**: Mọi trang đều yêu cầu xác thực đăng nhập (`@login_required`). Khi chưa đăng nhập, tự động chuyển hướng về `/login/`. Sau khi đăng nhập, hệ thống tự động đưa người dùng đến trang làm việc tương ứng với vai trò.
+- **Bảo mật & Tự động điều hướng**: Mọi trang đều yêu cầu xác thực (React dùng JWT `/api/v1/auth/`, legacy Django dùng `Working.middleware.LoginRequiredMiddleware`). Khi chưa đăng nhập, tự động chuyển hướng về `/login/`. Sau khi đăng nhập, hệ thống tự động đưa người dùng đến trang làm việc tương ứng với vai trò.
 
 ---
 
@@ -43,7 +43,7 @@ Phân hệ dành riêng cho vai trò **Kế toán (`KE_TOAN`)** và **Ban Giám 
 ### 2.2 Nhập Phiếu Xuất Hàng & Tính Tiền Tự Động (`/accounting/xuat-hang/`)
 - Lập phiếu xuất hàng: **Ngày xuất**, **Mã hàng**, **Màu sắc**, **Số lượng xuất**, **Ghi chú**.
 - **Tính tiền thời gian thực (Real-time Preview)**: Tự động tra cứu đơn giá và hiển thị ngay **Thành tiền (VNĐ)** trước khi lưu.
-- Lưu lịch sử chi tiết, hỗ trợ **Sửa** (`/accounting/xuat-hang/<id>/sua/`) và **Xóa** phiếu xuất.
+- Lưu lịch sử chi tiết, hỗ trợ **Sửa** (legacy: `/accounting/xuat-hang/edit/<row_id>/`, React: `/accounting/xuat-hang`) và **Xóa** phiếu xuất.
 
 ### 2.3 Dashboard Theo Dõi Xuất Hàng & Tồn Đọng (`/accounting/`)
 - **3 Thẻ KPI tổng quan**: Tổng Giá Trị Đơn Hàng, Tổng Tiền Đã Xuất, Giá Trị Hàng Chưa Xuất.
@@ -71,15 +71,16 @@ Phân hệ dành riêng cho vai trò **Kế toán (`KE_TOAN`)** và **Ban Giám 
 
 Phân hệ dành cho **Thủ kho (`KHO`)**, **Quản lý (`QUAN_LY`)**, **Kế toán (`KE_TOAN`)** và **Admin (`PREMIUM`)**.
 
-### 3.1 Nhập Kho Nguyên Vật Liệu (`/inventory/nhap/`)
+### 3.1 Nhập Kho Nguyên Vật Liệu (React: `/inventory/nhap`, legacy: `/kho/nhap/`)
+- Dành cho `KHO` và `QUAN_LY`. (`PREMIUM` và `KE_TOAN` chỉ xem & sửa lịch sử, không tạo phiếu mới.)
 - Nhập thông tin: Ngày nhập, Mã hàng, Màu, Tên vật tư, Đơn vị tính (cuộn, kg, chiếc, mét...), Số lượng kiện, Số lượng chi tiết, Người nhập.
-- Xem danh sách và lịch sử nhập kho (`/inventory/lich-su-nhap/`) có phân trang 20 dòng/trang, hỗ trợ sửa/xóa phiếu nhập.
+- Xem danh sách và lịch sử nhập kho (React: `/inventory/lich-su-nhap`, legacy: `/kho/lich-su-nhap/`) có phân trang 20 dòng/trang; `PREMIUM`, `QUAN_LY`, `KE_TOAN` được sửa; chỉ `PREMIUM`, `QUAN_LY` được xóa.
 
-### 3.2 Xuất Kho Nguyên Vật Liệu & Xuất Kho Nhanh (`/inventory/quick-issue/`)
-- Cho phép xuất kho nguyên vật liệu theo từng lần phát sinh hoặc thao tác xuất kho nhanh ngay từ bảng tổng hợp tồn kho.
-- Xem danh sách và lịch sử xuất kho (`/inventory/lich-su-xuat/`) có phân trang 20 dòng/trang.
+### 3.2 Xuất Kho Nguyên Vật Liệu & Xuất Kho Nhanh (React: `/inventory`, legacy: `/kho/quick-issue/`)
+- Cho phép xuất kho nguyên vật liệu theo từng lần phát sinh hoặc thao tác xuất kho nhanh ngay từ bảng tổng hợp tồn kho (`KHO` & `QUAN_LY`).
+- Xem danh sách và lịch sử xuất kho (React: `/inventory/lich-su-xuat`, legacy: `/kho/lich-su-xuat/`) có phân trang 20 dòng/trang.
 
-### 3.3 Tổng Hợp Tồn Kho Vật Tư (`/inventory/tong-hop/`)
+### 3.3 Tổng Hợp Tồn Kho Vật Tư (React: `/inventory`, legacy: `/kho/tong-hop/`)
 - Tự động tổng hợp lượng Nhập – Xuất – Tồn kho của từng loại vật tư theo từng Mã hàng và Màu sắc.
 - Cảnh báo tồn kho an toàn và hỗ trợ xuất báo cáo Excel kho vật tư.
 
@@ -138,8 +139,8 @@ Bảng theo dõi tổng hợp tiến độ vòng đời toàn bộ đơn hàng t
 
 ## 8. Công Nghệ & Kiểm Thử Tự Động
 
-- **Backend**: Python 3.x, Django 6.x.
-- **Database**: SQLite (phát triển) / MySQL (triển khai thực tế).
-- **Frontend**: HTML5, CSS3 hiện đại, Vanilla JavaScript (không phụ thuộc framework nặng, tốc độ phản hồi cực nhanh).
+- **Backend**: Python 3.14 (`..\virtualenv`), Django 6.0.6, DRF 3.18.0, SimpleJWT.
+- **Database**: MySQL (`process_monitoring`, `localhost:3306`).
+- **Frontend**: React 18 + Vite 5 + React Router 6 + Vanilla CSS (`frontend/`, port `5173`), song song legacy Django Templates (port `8000`).
 - **Thư viện xử lý Excel**: `openpyxl`.
-- **Kiểm thử tự động**: Bộ test suite toàn diện với **66/66 tests PASS 100%** bao phủ toàn bộ phân quyền, tính toán doanh thu tổ xưởng, xuất nhập kho, phiếu xuất hàng và bộ lọc báo cáo.
+- **Kiểm thử tự động**: chạy bằng `..\virtualenv\Scripts\python.exe manage.py test` (baseline **105+ tests PASS**) + Chrome CDP `.agents/skills/pm-browser-verify/scripts/verify_full_parity.mjs`.

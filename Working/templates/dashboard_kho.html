@@ -34,6 +34,8 @@
                         {% if user.role == 'PREMIUM' or user.role == 'QUAN_LY' %}
                             <a href="{% url 'inventory_receipt_history' %}" class="btn-primary-outline" style="padding: 6px 10px; font-size: 0.8rem; color: #10b981; border-color: #10b981;">📥 Lịch Sử Nhập</a>
                             <a href="{% url 'inventory_issue_history' %}" class="btn-primary-outline" style="padding: 6px 10px; font-size: 0.8rem; color: #8b5cf6; border-color: #8b5cf6;">📤 Lịch Sử Xuất</a>
+                        {% endif %}
+                        {% if user.role == 'KHO' or user.role == 'QUAN_LY' %}
                             <a href="{% url 'inventory_receipt_web' %}" class="btn-primary-outline" style="padding: 6px 10px; font-size: 0.8rem; color: #059669; border-color: #059669;">+ Ghi Nhận Nhập Kho</a>
                         {% endif %}
                     </div>

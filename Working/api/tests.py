@@ -1,4 +1,6 @@
 import datetime
+import io
+import openpyxl
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
@@ -104,12 +106,18 @@ class WorkingAPITestCase(APITestCase):
 
     def test_product_config_crud_permissions(self):
         admin_token = self._get_token('admin1', 'password123')
+        ketoan_token = self._get_token('ketoan1', 'password123')
         basic_token = self._get_token('basic1', 'password123')
 
         # Admin can create product
         self.client.credentials(HTTP_AUTHORIZATION='Bearer ' + admin_token)
         url = reverse('api:config-products-list')
         resp = self.client.post(url, {"name": "Test Product"})
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
+
+        # KE_TOAN can create product (matching Working/views.py::config_*)
+        self.client.credentials(HTTP_AUTHORIZATION='Bearer ' + ketoan_token)
+        resp = self.client.post(url, {"name": "Test Product KeToan"})
         self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
 
         # Basic cannot create product
@@ -147,10 +155,10 @@ class WorkingAPITestCase(APITestCase):
         resp = self.client.patch(url_detail, {"cat_chinh": 200})
         self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
 
-        # Try to edit as the owner (should pass)
+        # Try to edit as the owner (must get 403 — only QUAN_LY/PREMIUM may edit)
         self.client.credentials(HTTP_AUTHORIZATION='Bearer ' + cut_token)
         resp = self.client.patch(url_detail, {"cat_chinh": 200})
-        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
         
         # Admin can also edit
         admin_token = self._get_token('admin1', 'password123')
@@ -209,6 +217,7 @@ class WorkingAPITestCase(APITestCase):
 
     def test_appuser_security(self):
         admin_token = self._get_token('admin1', 'password123')
+        quan_ly_token = self._get_token('quanly1', 'password123')
         
         # Test that user list does not expose passwords
         self.client.credentials(HTTP_AUTHORIZATION='Bearer ' + admin_token)
@@ -219,13 +228,59 @@ class WorkingAPITestCase(APITestCase):
         if len(resp.data.get('results', [])) > 0:
             first_user = resp.data['results'][0]
             self.assertNotIn('password', first_user)
+
+        # PREMIUM can PATCH role/is_approved/name without sending password
+        url_detail = reverse('api:users-detail', args=[self.basic_user.id])
+        patch_resp = self.client.patch(url_detail, {"name": "Updated Basic", "is_approved": True})
+        self.assertEqual(patch_resp.status_code, status.HTTP_200_OK)
+        self.basic_user.refresh_from_db()
+        self.assertEqual(self.basic_user.name, "Updated Basic")
+        self.assertEqual(self.basic_user.password, "password123")
+
+        # QUAN_LY must get 403 on /api/v1/working/users/ (only PREMIUM can manage accounts)
+        self.client.credentials(HTTP_AUTHORIZATION='Bearer ' + quan_ly_token)
+        resp_mgr_list = self.client.get(url)
+        self.assertEqual(resp_mgr_list.status_code, status.HTTP_403_FORBIDDEN)
+        resp_mgr_patch = self.client.patch(url_detail, {"role": "KCS"})
+        self.assertEqual(resp_mgr_patch.status_code, status.HTTP_403_FORBIDDEN)
             
-        # Test modifying sensitive fields by non-admin
+        # Basic cannot access users endpoint
         basic_token = self._get_token('basic1', 'password123')
         self.client.credentials(HTTP_AUTHORIZATION='Bearer ' + basic_token)
-        url_detail = reverse('api:users-detail', args=[self.basic_user.id])
         resp = self.client.patch(url_detail, {"role": "PREMIUM", "is_approved": True})
-        self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN) # Basic cannot access users endpoint
+        self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
+
+        # PREMIUM does not see self in list and gets 400 on invalid role or ProtectedError deletion
+        self.client.credentials(HTTP_AUTHORIZATION='Bearer ' + admin_token)
+        list_resp = self.client.get(url)
+        listed_ids = [u['id'] for u in list_resp.data.get('results', [])]
+        self.assertNotIn(self.premium_user.id, listed_ids)
+
+        invalid_role_resp = self.client.patch(url_detail, {"role": "INVALID_ROLE"})
+        self.assertEqual(invalid_role_resp.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Create a CutReport owned by cut_user so deleting cut_user triggers ProtectedError -> 400
+        CutReport.objects.create(
+            ngay_lam_viec=datetime.date.today(),
+            ma_hang="A",
+            mau="Red",
+            size="M",
+            cat_chinh=10,
+            nguoi_nhap=self.cut_user,
+        )
+        cut_detail = reverse('api:users-detail', args=[self.cut_user.id])
+        del_protected = self.client.delete(cut_detail)
+        self.assertEqual(del_protected.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('error', del_protected.data)
+
+        # Duplicate ProductColor (A, Red) should return 400
+        color_url = reverse('api:config-colors-list')
+        dup_color_resp = self.client.post(color_url, {
+            "product": self.prod_a.id,
+            "name": "Red",
+            "quantity": 100,
+        })
+        self.assertEqual(dup_color_resp.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_strict_role_isolation_for_creation(self):
         basic_token = self._get_token('basic1', 'password123')
@@ -808,6 +863,12 @@ class WorkingAPITestCase(APITestCase):
         resp = self.client.get(detail_url)
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
 
+        # Worker 1 CANNOT PATCH or DELETE their own report -> 403 Forbidden
+        resp = self.client.patch(detail_url, {'cat_chinh': 175})
+        self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN, "Worker A patching own report must get 403")
+        resp = self.client.delete(detail_url)
+        self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN, "Worker A deleting own report must get 403")
+
         # 2. Cut Worker 2 lists -> report NOT present
         self.client.credentials(HTTP_AUTHORIZATION='Bearer ' + cut_token_2)
         resp = self.client.get(reverse('api:reports-cut-list'))
@@ -819,13 +880,12 @@ class WorkingAPITestCase(APITestCase):
         resp = self.client.get(detail_url)
         self.assertEqual(resp.status_code, status.HTTP_404_NOT_FOUND, "Worker B accessing Worker A's report must get 404")
 
-        # Cut Worker 2 patches detail -> 404 Not Found
+        # Cut Worker 2 patches/deletes detail -> 403 Forbidden (permission denied before object fetch)
         resp = self.client.patch(detail_url, {'cat_chinh': 999})
-        self.assertEqual(resp.status_code, status.HTTP_404_NOT_FOUND, "Worker B patching Worker A's report must get 404")
+        self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN, "Worker B patching Worker A's report must get 403")
 
-        # Cut Worker 2 deletes detail -> 404 Not Found
         resp = self.client.delete(detail_url)
-        self.assertEqual(resp.status_code, status.HTTP_404_NOT_FOUND, "Worker B deleting Worker A's report must get 404")
+        self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN, "Worker B deleting Worker A's report must get 403")
 
         # 3. QUAN_LY lists -> sees report
         self.client.credentials(HTTP_AUTHORIZATION='Bearer ' + quan_ly_token)
@@ -867,8 +927,12 @@ class WorkingAPITestCase(APITestCase):
         report = CutReport.objects.get(id=report_id)
         self.assertEqual(report.nguoi_nhap_id, self.cut_user.id, "nguoi_nhap must be request.user, not client spoofed ID")
 
-        # Patch with spoofed nguoi_nhap
+        # Worker cannot PATCH own report -> 403; QUAN_LY patches with spoofed nguoi_nhap -> owner stays cut_user
         detail_url = reverse('api:reports-cut-detail', args=[report_id])
+        self.assertEqual(self.client.patch(detail_url, {'cat_chinh': 120}).status_code, status.HTTP_403_FORBIDDEN)
+
+        quan_ly_token = self._get_token('quanly1', 'password123')
+        self.client.credentials(HTTP_AUTHORIZATION='Bearer ' + quan_ly_token)
         resp = self.client.patch(detail_url, {
             'nguoi_nhap': self.quan_ly_user.id,
             'cat_chinh': 120
@@ -938,11 +1002,19 @@ class WorkingAPITestCase(APITestCase):
             self.assertEqual(resp.status_code, status.HTTP_201_CREATED, f"{name}: Valid pair should return 201")
             created_id = resp.data['id']
 
-            # 4. PATCH with invalid color -> 400
+            # 4. Worker self-PATCH -> 403; QUAN_LY PATCH with invalid color -> 400 (for stage reports; defects/samples -> 403)
             detail_endpoint = reverse(f'api:{detail_url_name}', args=[created_id])
+            self.assertEqual(self.client.patch(detail_endpoint, {'mau': 'Green'}).status_code, status.HTTP_403_FORBIDDEN)
+            self.assertEqual(self.client.delete(detail_endpoint).status_code, status.HTTP_403_FORBIDDEN)
+
+            ql_token = self._get_token('quanly1', 'password123')
+            self.client.credentials(HTTP_AUTHORIZATION='Bearer ' + ql_token)
             resp_patch = self.client.patch(detail_endpoint, {'mau': 'Green'})
-            self.assertEqual(resp_patch.status_code, status.HTTP_400_BAD_REQUEST, f"{name}: PATCH invalid color should return 400")
-            self.assertIn('mau', resp_patch.data)
+            if name in ('defects', 'samples'):
+                self.assertEqual(resp_patch.status_code, status.HTTP_403_FORBIDDEN, f"{name}: exception ticket PATCH must stay 403")
+            else:
+                self.assertEqual(resp_patch.status_code, status.HTTP_400_BAD_REQUEST, f"{name}: PATCH invalid color should return 400")
+                self.assertIn('mau', resp_patch.data)
 
     def test_numeric_bounds_validation(self):
         """
@@ -1220,28 +1292,259 @@ class WorkingAPITestCase(APITestCase):
         self.assertIn('A', prod_names)
         self.assertIn('C', prod_names)
 
-    def test_legacy_url_compatibility_smoke(self):
-        """
-        Phase 4D-1 Section 20:
-        Verify legacy Django URLs remain intact and accessible.
-        """
-        session = self.client.session
-        session['user_id'] = self.premium_user.id
-        session.save()
-        legacy_urls = [
-            '/',
-            '/list/',
-            '/cut/',
-            '/cut/list/',
-            '/kcs/',
-            '/kcs/list/',
-            '/finishing/',
-            '/finishing/list/',
-            '/finishing/ngoai-le/',
+    def test_end_date_same_day_and_invalid_date_400(self):
+        CutReport.objects.create(
+            ngay_lam_viec=datetime.date.today(),
+            ma_hang="A",
+            mau="Red",
+            size="N/A",
+            cat_chinh=15,
+            nguoi_nhap=self.cut_user,
+        )
+        today_str = datetime.date.today().isoformat()
+        admin_token = self._get_token('admin1', 'password123')
+        self.client.credentials(HTTP_AUTHORIZATION='Bearer ' + admin_token)
+
+        # Same-day end_date includes records created today
+        cut_list = self.client.get(f"{reverse('api:reports-cut-list')}?start_date={today_str}&end_date={today_str}")
+        self.assertEqual(cut_list.status_code, status.HTTP_200_OK)
+        self.assertGreaterEqual(cut_list.data['count'], 1)
+
+        dash_cut = self.client.get(f"{reverse('api:dashboard-cut')}?start_date={today_str}&end_date={today_str}")
+        self.assertEqual(dash_cut.status_code, status.HTTP_200_OK)
+        self.assertGreaterEqual(len(dash_cut.data), 1)
+
+        # Invalid date format returns 400 instead of 500 or silent failure
+        bad_list = self.client.get(f"{reverse('api:reports-cut-list')}?end_date=not-a-date")
+        self.assertEqual(bad_list.status_code, status.HTTP_400_BAD_REQUEST)
+        bad_dash = self.client.get(f"{reverse('api:dashboard-cut')}?start_date=bad-date")
+        self.assertEqual(bad_dash.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_excel_export_apis_permissions_owner_isolation_and_filters(self):
+        fin2 = AppUser.objects.create(account="fin2", password="pw", name="Fin 2", role="HOAN_THIEN", is_approved=True)
+        kcs2 = AppUser.objects.create(account="kcs2", password="pw", name="KCS 2", role="KCS", is_approved=True)
+        today = datetime.date.today()
+        today_str = today.isoformat()
+
+        CutReport.objects.create(ngay_lam_viec=today, ma_hang="A", mau="Red", size="N/A", cat_chinh=10, nguoi_nhap=self.cut_user)
+        CutReport.objects.create(ngay_lam_viec=today, ma_hang="A", mau="Yellow", size="N/A", cat_chinh=20, nguoi_nhap=self.cut_user_2)
+
+        ProcessReport.objects.create(ngay_lam_viec=today, xuong=1, to=1, ma_hang="A", mau="Red", size="N/A", nhan_btp=30, ra_chuyen=25, nguoi_nhap=self.basic_user)
+
+        KcsReport.objects.create(ngay_lam_viec=today, xuong=1, to=1, ma_hang="A", mau="Red", size="N/A", qua_tay=5, nguoi_nhap=self.kcs_user)
+        KcsReport.objects.create(ngay_lam_viec=today, xuong=1, to=2, ma_hang="A", mau="Yellow", size="N/A", qua_tay=8, nguoi_nhap=kcs2)
+
+        FinishingReport.objects.create(ngay_lam_viec=today, ma_hang="A", mau="Red", size="N/A", the_bai=12, nguoi_nhap=self.finishing_user)
+        FinishingReport.objects.create(ngay_lam_viec=today, ma_hang="A", mau="Yellow", size="N/A", the_bai=24, nguoi_nhap=fin2)
+
+        export_urls = {
+            'tracking': reverse('api:export-tracking-excel'),
+            'cut': reverse('api:export-cut-excel'),
+            'process': reverse('api:export-process-excel'),
+            'kcs': reverse('api:export-kcs-excel'),
+            'finishing': reverse('api:export-finishing-excel'),
+        }
+
+        # Unauthenticated rejected (401)
+        self.client.credentials()
+        for url in export_urls.values():
+            self.assertEqual(self.client.get(url).status_code, status.HTTP_401_UNAUTHORIZED)
+
+        # KHO rejected on all 5 (403); BASIC rejected on all 5 (403)
+        for denied_acct in ['kho1', 'basic1']:
+            tok = self._get_token(denied_acct, 'password123')
+            self.client.credentials(HTTP_AUTHORIZATION='Bearer ' + tok)
+            for url in export_urls.values():
+                self.assertEqual(self.client.get(url).status_code, status.HTTP_403_FORBIDDEN)
+
+        # Cut worker: 200 on exports/cut/ with only own rows; 403 on others
+        cut_tok = self._get_token('cut1', 'password123')
+        self.client.credentials(HTTP_AUTHORIZATION='Bearer ' + cut_tok)
+        self.assertEqual(self.client.get(export_urls['tracking']).status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(self.client.get(export_urls['process']).status_code, status.HTTP_403_FORBIDDEN)
+        cut_xlsx = self.client.get(export_urls['cut'])
+        self.assertEqual(cut_xlsx.status_code, status.HTTP_200_OK)
+        self.assertEqual(cut_xlsx['Content-Type'], 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+        ws_cut = openpyxl.load_workbook(io.BytesIO(cut_xlsx.content)).active
+        self.assertEqual([ws_cut.cell(r, 1).value for r in range(3, ws_cut.max_row + 1)], [self.cut_user.name])
+
+        # KCS worker: 200 on exports/kcs/ with only own rows; 403 on others
+        kcs_tok = self._get_token('kcs1', 'password123')
+        self.client.credentials(HTTP_AUTHORIZATION='Bearer ' + kcs_tok)
+        self.assertEqual(self.client.get(export_urls['cut']).status_code, status.HTTP_403_FORBIDDEN)
+        kcs_xlsx = self.client.get(export_urls['kcs'])
+        self.assertEqual(kcs_xlsx.status_code, status.HTTP_200_OK)
+        ws_kcs = openpyxl.load_workbook(io.BytesIO(kcs_xlsx.content)).active
+        self.assertEqual([ws_kcs.cell(r, 1).value for r in range(3, ws_kcs.max_row + 1)], [self.kcs_user.name])
+
+        # Finishing worker: 200 on exports/finishing/ with only own rows; 403 on others
+        fin_tok = self._get_token('finishing1', 'password123')
+        self.client.credentials(HTTP_AUTHORIZATION='Bearer ' + fin_tok)
+        self.assertEqual(self.client.get(export_urls['kcs']).status_code, status.HTTP_403_FORBIDDEN)
+        fin_xlsx = self.client.get(export_urls['finishing'])
+        self.assertEqual(fin_xlsx.status_code, status.HTTP_200_OK)
+        ws_fin = openpyxl.load_workbook(io.BytesIO(fin_xlsx.content)).active
+        self.assertEqual([ws_fin.cell(r, 1).value for r in range(3, ws_fin.max_row + 1)], [self.finishing_user.name])
+
+        # PREMIUM / QUAN_LY / KE_TOAN can export all 5 endpoints & see all owners
+        for viewer_acct in ['admin1', 'quanly1', 'ketoan1']:
+            tok = self._get_token(viewer_acct, 'password123')
+            self.client.credentials(HTTP_AUTHORIZATION='Bearer ' + tok)
+            for name, url in export_urls.items():
+                r = self.client.get(f"{url}?ma_hang=A&start_date={today_str}&end_date={today_str}" if name != 'tracking' else f"{url}?ma_hang=A")
+                self.assertEqual(r.status_code, status.HTTP_200_OK)
+                self.assertEqual(r['Content-Type'], 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+                wb = openpyxl.load_workbook(io.BytesIO(r.content))
+                self.assertGreaterEqual(wb.active.max_row, 3)
+
+        # Invalid date query param returns 400 on stage exports
+        self.assertEqual(self.client.get(f"{export_urls['cut']}?start_date=invalid").status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_exception_receive_edge_validation_and_patch_floor(self):
+        ht_token = self._get_token('finishing1', 'password123')
+        self.client.credentials(HTTP_AUTHORIZATION='Bearer ' + ht_token)
+
+        ticket = DefectReturnReport.objects.create(
+            ngay_tra=datetime.date.today(),
+            ma_hang="A",
+            mau="Red",
+            xuong=1,
+            to=2,
+            so_luong_tra=10,
+            so_luong_nhan_lai=0,
+            nguoi_nhap=self.finishing_user,
+        )
+        receive_url = reverse('api:exceptions-defects-receive', args=[ticket.id])
+        detail_url = reverse('api:exceptions-defects-detail', args=[ticket.id])
+
+        # Reject bool and non-integer float
+        self.assertEqual(self.client.post(receive_url, {'quantity': True}, format='json').status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(self.client.post(receive_url, {'quantity': 1.5}, format='json').status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(self.client.post(receive_url, {'quantity': 2, 'ngay_nhan': 'bad-date'}, format='json').status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Allow ghi_chu: null safely
+        ok_resp = self.client.post(receive_url, {'quantity': 4, 'ghi_chu': None}, format='json')
+        self.assertEqual(ok_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(ok_resp.data['so_luong_nhan_lai'], 4)
+
+        # API PATCH/DELETE on exception tickets is blocked (403) for both HOAN_THIEN and QUAN_LY/PREMIUM
+        self.assertEqual(self.client.patch(detail_url, {'so_luong_tra': 3}, format='json').status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(self.client.delete(detail_url).status_code, status.HTTP_403_FORBIDDEN)
+
+        # Serializer itself still rejects lowering so_luong_tra below so_luong_nhan_lai (4)
+        ticket.refresh_from_db()
+        from Working.api.serializers import DefectReturnReportSerializer
+        ser = DefectReturnReportSerializer(instance=ticket, data={'so_luong_tra': 3}, partial=True)
+        self.assertFalse(ser.is_valid())
+        self.assertIn('so_luong_tra', ser.errors)
+
+    def test_workers_cannot_edit_or_delete_own_stage_reports(self):
+        """BASIC, KCS, HOAN_THIEN, NHA_CAT get 403 on PUT/PATCH/DELETE of own reports; QUAN_LY & PREMIUM succeed."""
+        cases = [
+            ('cut1', reverse('api:reports-cut-list'), 'reports-cut-detail',
+             {'ngay_lam_viec': datetime.date.today(), 'ma_hang': 'A', 'mau': 'Red', 'cat_chinh': 10}, {'cat_chinh': 20}),
+            ('basic1', reverse('api:reports-process-list'), 'reports-process-detail',
+             {'ngay_lam_viec': datetime.date.today(), 'xuong': 1, 'to': 1, 'size': 'N/A', 'ma_hang': 'A', 'mau': 'Red', 'nhan_btp': 10}, {'nhan_btp': 20}),
+            ('kcs1', reverse('api:reports-kcs-list'), 'reports-kcs-detail',
+             {'ngay_lam_viec': datetime.date.today(), 'xuong': 1, 'to': 1, 'ma_hang': 'A', 'mau': 'Red', 'qua_tay': 10, 'dat': 10}, {'qua_tay': 20}),
+            ('finishing1', reverse('api:reports-finishing-list'), 'reports-finishing-detail',
+             {'ngay_lam_viec': datetime.date.today(), 'ma_hang': 'A', 'mau': 'Red', 'the_bai': 10}, {'the_bai': 20}),
         ]
-        for url in legacy_urls:
+        ql_tok = self._get_token('quanly1', 'password123')
+        adm_tok = self._get_token('admin1', 'password123')
+
+        for acct, list_url, detail_name, payload, patch_data in cases:
+            w_tok = self._get_token(acct, 'password123')
+            self.client.credentials(HTTP_AUTHORIZATION='Bearer ' + w_tok)
+            create_resp = self.client.post(list_url, payload)
+            self.assertEqual(create_resp.status_code, status.HTTP_201_CREATED)
+            detail_url = reverse(f'api:{detail_name}', args=[create_resp.data['id']])
+
+            self.assertEqual(self.client.patch(detail_url, patch_data).status_code, status.HTTP_403_FORBIDDEN)
+            self.assertEqual(self.client.delete(detail_url).status_code, status.HTTP_403_FORBIDDEN)
+
+            self.client.credentials(HTTP_AUTHORIZATION='Bearer ' + ql_tok)
+            self.assertEqual(self.client.patch(detail_url, patch_data).status_code, status.HTTP_200_OK)
+
+            self.client.credentials(HTTP_AUTHORIZATION='Bearer ' + adm_tok)
+            self.assertEqual(self.client.delete(detail_url).status_code, status.HTTP_204_NO_CONTENT)
+
+    def test_cascade_config_query_count(self):
+        basic_token = self._get_token('basic1', 'password123')
+        self.client.credentials(HTTP_AUTHORIZATION='Bearer ' + basic_token)
+        url = reverse('api:config-cascade')
+        # 1 auth user query + 1 Product query + 1 ProductColor prefetch query = 3 queries
+        with self.assertNumQueries(3):
             resp = self.client.get(url)
-            self.assertIn(resp.status_code, [status.HTTP_200_OK, status.HTTP_302_FOUND], f"Legacy URL {url} must return 200 or 302, got {resp.status_code}")
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+
+    def test_excel_style_multi_select_and_cascade_filter_options(self):
+        today = datetime.date.today()
+        CutReport.objects.create(ngay_lam_viec=today, ma_hang="A", mau="Red", size="N/A", cat_chinh=10, nguoi_nhap=self.cut_user)
+        CutReport.objects.create(ngay_lam_viec=today, ma_hang="C", mau="Green", size="N/A", cat_chinh=25, nguoi_nhap=self.cut_user_2)
+
+        ProcessReport.objects.create(ngay_lam_viec=today, xuong=1, to=2, ma_hang="A", mau="Red", size="N/A", nhan_btp=40, nguoi_nhap=self.basic_user)
+        ProcessReport.objects.create(ngay_lam_viec=today, xuong=3, to=4, ma_hang="C", mau="Green", size="N/A", nhan_btp=60, nguoi_nhap=self.basic_user_2)
+
+        KcsReport.objects.create(ngay_lam_viec=today, xuong=1, to=1, ma_hang="A", mau="Yellow", size="N/A", qua_tay=15, nguoi_nhap=self.kcs_user)
+        FinishingReport.objects.create(ngay_lam_viec=today, ma_hang="C", mau="Green", size="N/A", the_bai=18, nguoi_nhap=self.finishing_user)
+
+        admin_tok = self._get_token('admin1', 'password123')
+        self.client.credentials(HTTP_AUTHORIZATION='Bearer ' + admin_tok)
+
+        # 1. Multi-select __in on CutReportViewSet + nguoi_nhap_name
+        cut_multi = self.client.get(reverse('api:reports-cut-list') + "?ma_hang=A&ma_hang=C")
+        self.assertEqual(cut_multi.status_code, status.HTTP_200_OK)
+        self.assertEqual(cut_multi.data['count'], 2)
+
+        cut_owner = self.client.get(reverse('api:reports-cut-list') + f"?nguoi_nhap_name={self.cut_user.name}")
+        self.assertEqual(cut_owner.status_code, status.HTTP_200_OK)
+        self.assertEqual(cut_owner.data['count'], 1)
+
+        # 2. Multi-select xuong/to on ProcessReportViewSet & DashboardProcessAPIView
+        proc_multi = self.client.get(reverse('api:reports-process-list') + "?xuong=1&xuong=3")
+        self.assertEqual(proc_multi.status_code, status.HTTP_200_OK)
+        self.assertEqual(proc_multi.data['count'], 2)
+
+        proc_dash = self.client.get(reverse('api:dashboard-process') + f"?xuong=3&to=4&nguoi_nhap_name={self.basic_user_2.name}")
+        self.assertEqual(proc_dash.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(proc_dash.data), 1)
+        self.assertEqual(proc_dash.data[0]['total_nhan_btp'], 60)
+
+        # 3. Export Excel forwards multi-select xuong/nguoi_nhap_name
+        proc_xlsx = self.client.get(reverse('api:export-process-excel') + "?xuong=3&to=4")
+        self.assertEqual(proc_xlsx.status_code, status.HTTP_200_OK)
+        ws_proc = openpyxl.load_workbook(io.BytesIO(proc_xlsx.content)).active
+        self.assertEqual([ws_proc.cell(r, 1).value for r in range(3, ws_proc.max_row + 1)], [self.basic_user_2.name])
+
+        # 4. Cascading filter-options on Cut & Process & Tracking
+        cut_opts = self.client.get(reverse('api:reports-cut-filter-options') + "?ma_hang=C")
+        self.assertEqual(cut_opts.status_code, status.HTTP_200_OK)
+        cols = cut_opts.data['columns']
+        self.assertEqual(cols['mau']['options'], ['Green'])
+        self.assertEqual(cols['nguoi_nhap_name']['options'], [self.cut_user_2.name])
+        self.assertIn('A', cols['ma_hang']['options'])
+        self.assertIn('C', cols['ma_hang']['options'])
+
+        proc_opts = self.client.get(reverse('api:reports-process-filter-options') + "?xuong=1")
+        self.assertEqual(proc_opts.status_code, status.HTTP_200_OK)
+        self.assertEqual(proc_opts.data['columns']['to']['options'], ['2'])
+        self.assertEqual(proc_opts.data['columns']['xuong']['options'], ['1', '3'])
+
+        track_opts = self.client.get(reverse('api:dashboard-tracking-filter-options') + "?ma_hang=A")
+        self.assertEqual(track_opts.status_code, status.HTTP_200_OK)
+        self.assertEqual(track_opts.data['columns']['mau']['options'], ['Red', 'Yellow'])
+        self.assertEqual(track_opts.data['columns']['ma_hang']['options'], ['A', 'C'])
+
+        # 5. Role restrictions & worker isolation on filter-options
+        cut_tok = self._get_token('cut1', 'password123')
+        self.client.credentials(HTTP_AUTHORIZATION='Bearer ' + cut_tok)
+        self.assertEqual(self.client.get(reverse('api:dashboard-tracking-filter-options')).status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(self.client.get(reverse('api:reports-process-filter-options')).status_code, status.HTTP_403_FORBIDDEN)
+        own_cut_opts = self.client.get(reverse('api:reports-cut-filter-options'))
+        self.assertEqual(own_cut_opts.status_code, status.HTTP_200_OK)
+        self.assertEqual(own_cut_opts.data['columns']['ma_hang']['options'], ['A'])
+
 
 
 

@@ -12,6 +12,14 @@ class IsAdminOrManager(permissions.BasePermission):
             request.user.role in ['PREMIUM', 'QUAN_LY']
         )
 
+class IsPremiumAdmin(permissions.BasePermission):
+    """Chỉ cho phép PREMIUM (Admin cấp cao), chặn QUAN_LY."""
+    def has_permission(self, request, view):
+        return bool(
+            request.user and hasattr(request.user, 'role') and
+            request.user.role == 'PREMIUM'
+        )
+
 class IsProductionDashboardViewer(permissions.BasePermission):
     """
     Quyền truy cập xem Dashboard và Tracking sản xuất.
@@ -101,14 +109,16 @@ class IsFinishingViewAllowed(permissions.BasePermission):
 
 class IsOwnerOrAdmin(permissions.BasePermission):
     """
-    Object-level permission để chỉ người nhập hoặc quản lý mới có quyền sửa/xóa.
+    Deprecated alias kept for backwards imports; only PREMIUM and QUAN_LY may modify/delete reports.
     """
     def has_object_permission(self, request, view, obj):
-        # Admin or Manager can modify anything
-        if request.user.role in ['PREMIUM', 'QUAN_LY']:
-            return True
-        # Original creator can modify
-        if hasattr(obj, 'nguoi_nhap') and obj.nguoi_nhap == request.user:
-            return True
+        return bool(
+            request.user and hasattr(request.user, 'role') and
+            request.user.role in ['PREMIUM', 'QUAN_LY']
+        )
+
+class DenyTicketMutation(permissions.BasePermission):
+    """Chặn hoàn toàn sửa/xóa phiếu ngoại lệ (cả worker lẫn QUAN_LY/PREMIUM)."""
+    def has_permission(self, request, view):
         return False
 
