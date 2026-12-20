@@ -1,6 +1,6 @@
 # Django to React Migration Status
 
-**Status**: IMPLEMENTED — Full React 18 + DRF SPA (including `/register` and JWT Excel exports); legacy Django UI remains available in parallel.
+**Status**: **COMPLETED** — Full React 18 + DRF migration finished (including `/register`, JWT Excel exports, and Excel-style column filtering); legacy Django UI templates/views/static files have been removed.
 
 ## Architecture
 

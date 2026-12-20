@@ -926,24 +926,21 @@ async function run() {
   );
 
   // =====================================================
-  // LEGACY-SMOKE: Legacy Django routes + React /register route smoke
+  // LEGACY-SMOKE: Legacy UI removed (404) & React /register route smoke
   // =====================================================
   const legacyEndpoints = [
-    { path: '/login/', expected: 200 },
-    { path: '/cut/', expected: 302, expectLoginRedirect: true },
-    { path: '/accounting/', expected: 302, expectLoginRedirect: true },
-    { path: '/kho/tong-hop/', expected: 302, expectLoginRedirect: true },
-    { path: '/config/', expected: 302, expectLoginRedirect: true },
-    { path: '/manage-accounts/', expected: 302, expectLoginRedirect: true },
+    { path: '/cut/', expected: 404 },
+    { path: '/accounting/', expected: 404 },
+    { path: '/kho/tong-hop/', expected: 404 },
+    { path: '/config/', expected: 404 },
+    { path: '/manage-accounts/', expected: 404 },
   ];
   const legacyResults = {};
   for (const ep of legacyEndpoints) {
     const res = await fetch(`${BACKEND_URL}${ep.path}`, { redirect: 'manual' });
-    const location = res.headers.get('location') || '';
     legacyResults[ep.path] = {
       status: res.status,
-      location,
-      ok: res.status === ep.expected && (!ep.expectLoginRedirect || location.includes('/login/')),
+      ok: res.status === ep.expected,
     };
   }
   await evaluate(`try { localStorage.removeItem('pm_access_token'); localStorage.removeItem('pm_refresh_token'); } catch {}`);
@@ -952,7 +949,7 @@ async function run() {
   const registerPageOk = await evaluate(`!!document.querySelector('#reg_name') && !!document.querySelector('#reg_role') && document.body.innerText.includes('ĐĂNG KÝ TÀI KHOẢN')`);
   legacyResults['/register (React)'] = { ok: registerPageOk };
   const legacyPass = Object.values(legacyResults).every((x) => x.ok);
-  record('LEGACY-SMOKE', 'Legacy Django Routes (200/302 -> /login/) & React /register Renders Cleanly', legacyPass ? 'PASS' : 'FAIL', legacyResults);
+  record('LEGACY-SMOKE', 'Legacy UI Removed (404) & React /register Renders Cleanly', legacyPass ? 'PASS' : 'FAIL', legacyResults);
 
   // =====================================================
   // FINAL-CONSOLE-NET: 0 unexpected console/network/SVG errors

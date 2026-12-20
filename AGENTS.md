@@ -12,14 +12,14 @@ This file is the single source of truth for AI agents working in `ProcessMonitor
 - **Validation commands**:
   - `..\virtualenv\Scripts\python.exe manage.py check`
   - `..\virtualenv\Scripts\python.exe manage.py makemigrations --check --dry-run`
-  - `..\virtualenv\Scripts\python.exe manage.py test` (all API + legacy UI + service tests)
+  - `..\virtualenv\Scripts\python.exe manage.py test` (API + service tests)
   - `cd frontend; npm run build`
 
 ## 2. Core Architectural Rules
 
 - **Backend is authoritative**: Django enforces business logic, validation, ownership (`nguoi_nhap` from `request.user`), and permissions. Never send `nguoi_nhap` from React.
 - **No accidental schema changes**: Do not modify `models.py` or create migrations unless explicitly required and approved.
-- **Parallel React SPA + Legacy Django UI**: React SPA (`frontend/`, `/register`, JWT Excel blob exports via `/api/v1/{working,accounting}/exports/...`) runs in parallel with legacy Django UI (`templates/`, `static/`, `views.py`, `forms.py`, `urls.py`). Do not remove legacy Django templates/views unless explicitly requested.
+- **React SPA + DRF API only**: Legacy Django UI (`templates/`, `static/`, `views.py`, `forms.py`, `urls.py`, `middleware.py`) has been removed. Registration (`/register` -> `POST /api/v1/auth/register/`), Excel exports (`/api/v1/{working,accounting}/exports/...` via JWT blob download), and Excel-style column filtering (`ExcelColumnFilter.jsx` + `filter-options`) run entirely through React + DRF.
 - **No unapproved libraries**: Do not introduce Tailwind, Bootstrap, MUI, Redux, Zustand, MobX, Formik, or TanStack Query. Reuse existing hooks, context (`AuthContext`), vanilla CSS, and shared worker components.
 - **Maintain `lesson_learn/README.md` (in English)**: Every time a real bug is discovered and fixed, append the symptom, root cause, fix, and prevention rule to `lesson_learn/README.md` in **English**.
 

@@ -1,11 +1,11 @@
 # Django Instructions
 
-**Status**: IMPLEMENTED (`Django 6.0.6` + `DRF 3.18.0` + `MySQL`, parallel React 18 SPA in `frontend/` and legacy Django UI in `templates/`/`static/`).
+**Status**: IMPLEMENTED (`Django 6.0.6` + `DRF 3.18.0` + `MySQL`, pure API backend for React 18 SPA in `frontend/`).
 
 ## Architecture
 
 - **Models:** `Working/models.py` (`ProcessReport`, `AppUser`, `FinishingReport`, `KcsReport`, `CutReport`, `DefectReturnReport`, `SampleTakeReport`, `Product`, `ProductColor`, `ProductSize`), `Accounting/models.py`, `Inventory/models.py`.
-- **Views & Services:** Legacy Django views live in `{Working,Accounting,Inventory}/views.py`; shared business logic belongs in `services.py`; Excel workbook generators live in `{Working,Accounting}/excel_exports.py`; DRF APIs live in `{ProcessMonitoring,Working,Accounting,Inventory}/api/`.
+- **Services, Exports & APIs:** Business logic lives in `{Working,Accounting,Inventory}/services.py`; Excel workbook generators live in `{Working,Accounting}/excel_exports.py`; DRF APIs live in `{ProcessMonitoring,Working,Accounting,Inventory}/api/`. (Legacy Django HTML views, forms, templates, and static files have been removed.)
 - **Authentication:** Custom `AppUser` model with **8 roles**: `PREMIUM`, `QUAN_LY`, `KE_TOAN`, `KHO`, `NHA_CAT`, `BASIC`, `KCS`, `HOAN_THIEN` (see `AGENTS.md` Section 3 for exact permissions).
 - **Migrations:** Located in `Working/migrations/`, `Accounting/migrations/`, and `Inventory/migrations/`.
 - **Testing:** Run `..\virtualenv\Scripts\python.exe manage.py test`.
